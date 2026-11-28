@@ -3263,7 +3263,7 @@ function drawStageBanner() {
 
 // --- Secret Realms (switch: FEAT.realms in flags.json). Now and then, mid-run, a faint flickering "passage" drifts through the
 // kitchen at a random height. It is not announced: the only hint is a few glowing characters that drip down the right edge just
-// before it arrives. Fly the hot dog into it and the run leaves the kitchen for a realm: a short timed stay (REALM.frames) where every
+// before it arrives (only from stage 3, Kyle’s Korndogs, on). Fly the hot dog into it and the run leaves the kitchen for a realm: a short timed stay (REALM.frames) where every
 // bun pays a big multiplier that grows with each landing in a row (x5, x10, x15 ... up to REALM.maxMult). In a realm a miss or the floor
 // costs no life, it only drops the multiplier back to the start. Then the run comes back to the kitchen where it left off, with a
 // moment of grace. Realm landings don't fill boxes (so a Dog Parade can't start inside a realm), but they do count for streaks.
@@ -3277,13 +3277,15 @@ const REALMS = {
 const REALM_ORDER = ['code'];          // future realms join this list (see the PR for the ideas)
 const REALM_IN = 75, REALM_OUT = 75;   // transition frames in and out
 const REALM_MAX_VISITS = 2;            // per run
+const REALM_FROM_STAGE = 3;            // the passage only starts showing up once the run reaches stage 3 (Kyle’s Korndogs)
+function realmStageNow() { return FEAT.stages ? stage : 1 + Math.floor(boxesCompleted / 4); }   // same count when the Stages switch is off: one per Dog Parade
 const REALM_TESTHOST = /\.pages\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const REALM_Q = REALM_TESTHOST ? new URLSearchParams(location.search) : null;
 const REALM_TEST = !!(REALM_Q && REALM_Q.get('realm') === 'test');
 const REALM_FORCE = REALM_Q && (REALM_Q.get('realms') === 'on' || REALM_Q.get('realms') === 'off') ? REALM_Q.get('realms') === 'on' : null;
 function realmsOn() { return REALM_TEST || (REALM_FORCE !== null ? REALM_FORCE : !!FEAT.realms); }
 let realm = null, passage = null, realmWait = 0, realmHint = 0, realmHintY = 0, realmVisits = 0, realmRain = null, realmLastTotal = 0;
-function realmFirstWait() { return REALM_TEST ? 240 : 1500 + Math.floor(Math.random() * 1500); }    // 25-50 s of play (after the first box)
+function realmFirstWait() { return REALM_TEST ? 240 : 600 + Math.floor(Math.random() * 900); }    // 10-25 s of play after reaching stage 3
 function realmNextWait() { return REALM_TEST ? 600 : 2400 + Math.floor(Math.random() * 1800); }   // 40-70 s
 function realmReset() { realm = null; passage = null; realmHint = 0; realmVisits = 0; realmLastTotal = 0; realmWait = realmFirstWait(); }
 function realmCur() { return REALMS[REALM_ORDER[(realmVisits - 1 + REALM_ORDER.length) % REALM_ORDER.length]] || REALMS.code; }
@@ -3297,7 +3299,7 @@ function realmPassageUpdate() {
     if (passage.x < -40) { passage = null; realmWait = realmNextWait(); }
     return;
   }
-  if (!REALM_TEST && (boxesCompleted < 1 || realmVisits >= REALM_MAX_VISITS)) return;
+  if (!REALM_TEST && (realmStageNow() < REALM_FROM_STAGE || realmVisits >= REALM_MAX_VISITS)) return;
   if (realmHint > 0) {
     if (--realmHint === 0) {
       if (forks.some(f => f.x > W - 140)) { realmHint = 1; return; }   // never arrive on top of a fork: wait a moment
@@ -3366,7 +3368,7 @@ function realmLand(bun) {
   const sm = streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1.5 : 1;
   const pts = Math.floor(100 * realm.mult * sm);
   score += pts; realm.total += pts;
-  addFloatingText(bun.x, bun.y - 22, '+' + pts.toLocaleString() + ' x' + realm.mult, realm.def.ink, 22);
+  addFloatingText(bun.x, bun.y - 22, '+' + pts.toLocaleString() + ' (x' + realm.mult + (sm > 1 ? ' · streak x' + sm : '') + ')', realm.def.ink, 20);
   addParticles(bun.x, bun.y, realm.def.ink, 14); shakeAmount = 4; sndLand(); sndRealmBlip(realm.chain);
   realm.chain++; realm.mult = Math.min(realm.def.maxMult, realm.def.startMult + realm.chain * realm.def.step);
   if (realm.mult > realm.best) realm.best = realm.mult;
