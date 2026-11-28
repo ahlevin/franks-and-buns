@@ -2853,7 +2853,7 @@ if (!(bestScore >= 0 && bestScore < 1e9)) bestScore = 0;
 // mergecode: entering a recovery code brings along what this device already had (BunBux, costumes, best score) instead of leaving it behind.
 // firsttips starts on, so a brand-new player gets the tips even before flags.json arrives; flags.json can still turn it off.
 // metrics: anonymous play stats (one short summary per finished game, see "Anonymous play stats" below).
-// realms: secret passages to timed bonus realms mid-run (see "Secret Realms"); test copies: ?realms=on, ?realm=test.
+// realms: timed bonus realms mid-run, secret or opened by score (see "Secret Realms"); test copies: ?realms=on, ?realm=test, ?realm=<id>.
 // xmasgift: one free BunBux costume per player, only between the dates in "xmasgiftwindow" (see "Christmas gift" below).
 const FEAT = { xmasgift: false, metrics: false, stages: false, secondwind: false, firsttips: true, mergecode: false, christmas: false, realms: false, soccer: false, basketball: false, football: false, waterpolo: false, golf: false, baseball: false, cricket: false, hockey: false };
 // sportdates: optional windows for the sports, e.g. { "soccer": { "from": "2026-12-01", "until": "2027-01-05" } } (dates on the
@@ -2868,11 +2868,13 @@ function featApply(f) {
   if (f.sportdates && typeof f.sportdates === 'object') SPORT_DATES = f.sportdates;
   if (typeof f.sportstag === 'string') SPORT_TAG = f.sportstag.slice(0, 20);
   if (f.xmasgiftwindow && typeof f.xmasgiftwindow === 'object' && Date.parse(f.xmasgiftwindow.start) > 0 && Date.parse(f.xmasgiftwindow.end) > 0) GIFT_WIN = f.xmasgiftwindow;
+  if (Array.isArray(f.realmlist)) REALM_LIST = f.realmlist.filter(g => typeof g === 'string').slice(0, 20);
   if (Array.isArray(f.shopopen)) { SHOP_OPEN = f.shopopen.filter(g => typeof g === 'string').slice(0, 50); shopOpenApply(); }
 }
 // shopopen: ["definitelyai", ...] opens the money shop for an early-release Collection (one with buxOnlyUntil in SKIN_GROUPS) as soon as
 // its store items are live, without an app update: money prices, the Collection deal and its Limited Edition costumes appear.
 let SHOP_OPEN = [];
+let REALM_LIST = null;   // flags.json "realmlist": which Secret Realms are on (null = all of them)
 function shopOpenApply() { SHOP_OPEN.forEach(g => { if (SKIN_GROUPS[g] && SKIN_GROUPS[g].buxOnlyUntil) delete SKIN_GROUPS[g].buxOnlyUntil; }); }
 function featForce() {
   if (!SHOP_TESTHOST) return;
@@ -2884,7 +2886,7 @@ featForce();
 try { featApply(JSON.parse(safeGet('fb_feat2') || 'null')); } catch (e) {}
 try {
   fetch(PACKS_API.replace(/api\/$/, '') + 'flags.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null)
-    .then(f => { if (f) { featApply(f); safeSet('fb_feat', JSON.stringify(FEAT)); safeSet('fb_feat2', JSON.stringify({ sportdates: SPORT_DATES, sportstag: SPORT_TAG, xmasgiftwindow: GIFT_WIN, shopopen: SHOP_OPEN })); featForce(); } }).catch(() => {});
+    .then(f => { if (f) { featApply(f); safeSet('fb_feat', JSON.stringify(FEAT)); safeSet('fb_feat2', JSON.stringify({ sportdates: SPORT_DATES, sportstag: SPORT_TAG, xmasgiftwindow: GIFT_WIN, shopopen: SHOP_OPEN, realmlist: REALM_LIST })); featForce(); } }).catch(() => {});
 } catch (e) {}
 
 // --- Sports modes (switches: FEAT.soccer, .basketball, .football, .waterpolo, .golf, .baseball, .cricket, .hockey in flags.json), picked with the
@@ -3261,83 +3263,113 @@ function drawStageBanner() {
   ctx.restore();
 }
 
-// --- Secret Realms (switch: FEAT.realms in flags.json). Now and then, mid-run, a faint flickering "passage" drifts through the
-// kitchen at a random height. It is not announced: the only hint is a few glowing characters that drip down the right edge just
-// before it arrives (only from stage 3, Kyle’s Korndogs, on). Fly the hot dog into it and the run leaves the kitchen for a realm: a short timed stay (REALM.frames) where every
-// bun pays a big multiplier that grows with each landing in a row (x5, x10, x15 ... up to REALM.maxMult). In a realm a miss or the floor
-// costs no life, it only drops the multiplier back to the start. Then the run comes back to the kitchen where it left off, with a
-// moment of grace. Realm landings don't fill boxes (so a Dog Parade can't start inside a realm), but they do count for streaks.
-// Points stay inside the server's score check: plain realm buns are 100 x mult x streak (at most 100 x 25 x 3 = 7,500 a bun).
-// Test copies (any *.pages.dev preview, localhost): ?realms=on|off forces the switch, ?realm=test also makes the passage show up
-// about 4 s into every run and again soon after each visit, with no limit on visits.
+// --- Secret Realms (switch: FEAT.realms in flags.json). A run can leave the kitchen for a short, timed visit to another world, where
+// every bun pays a big multiplier that grows with each landing in a row. Each realm can happen once a run.
+//  SECRET realms open only if the player finds their hidden passage. It is never announced: just before it arrives there is a small
+//   hint at the right edge (a few dripping characters, or bubbles). Fly into it.
+//     The Code Realm         from stage 3 (Kyle’s Korndogs)   a flickering strip of falling green characters, mid-air
+//     Upside-Down Kitchen    from stage 5 (Food Truck Rally)  a shimmering puddle low over the counter; inside, gravity flips
+//  SCORE realms open by themselves the moment the run's score passes a mark.
+//     Bun Galaxy             at 100,000 points                low gravity; the buns are little ringed planets
+//     Cloud Kingdom          at 250,000 points                landing on a cloud bun bounces you extra high
+// Inside a realm a miss or the floor costs no life, it only drops the multiplier back to the start. Realm landings count for streaks but
+// don't fill boxes, so a Dog Parade can't start inside a realm. Points stay inside the server's score check: a realm bun is
+// 100 x realm multiplier x streak bonus, at most 100 x 30 x 3 = 9,000 (the server allows 13,100 a frank).
+// flags.json: "realms": true turns them all on; optional "realmlist": ["code", "upside", "galaxy", "clouds"] limits which are on.
+// Test copies (any *.pages.dev preview, localhost): ?realms=on|off forces the switch. ?realm=test: secret passages come about 4 s in
+// whatever the stage, and the score realms open at 1,000 and 2,500. ?realm=code (or upside, galaxy, clouds): only that realm, about 4 s in.
 const REALMS = {
-  code: { id: 'code', name: 'THE CODE REALM', frames: 720, maxMult: 25, startMult: 5, step: 5,
-          glyphs: '01FRANKBUNS01<>{}[]/=+*01HOTDOG', ink: '#39FF6A', inkDim: '57,255,106', bg: '#020a04' },
+  code:   { id: 'code', name: 'THE CODE REALM', how: 'secret', fromStage: 3, door: 'air', look: 'code', frames: 720, startMult: 5, step: 5, maxMult: 25,
+            ink: '#39FF6A', inkDim: '57,255,106', bg: '#020a04', glyphs: '01FRANKBUNS01<>{}[]/=+*01HOTDOG', intro: 'EVERY BUN x5 AND CLIMBING' },
+  upside: { id: 'upside', name: 'UPSIDE-DOWN KITCHEN', how: 'secret', fromStage: 5, door: 'puddle', look: 'upside', frames: 720, startMult: 5, step: 5, maxMult: 30,
+            ink: '#FFE45C', inkDim: '255,228,92', bg: '#4b2f86', art: 'realm-upside.jpg', flipArt: true, flip: true, intro: 'GRAVITY FLIPPED! TAP TO PUSH DOWN' },
+  galaxy: { id: 'galaxy', name: 'BUN GALAXY', how: 'score', at: 100000, look: 'galaxy', frames: 600, startMult: 3, step: 3, maxMult: 15,
+            ink: '#6FE8FF', inkDim: '111,232,255', bg: '#0b0a2e', art: 'realm-galaxy.jpg', low: true, opener: 'A WORMHOLE OPENS!', intro: 'LOW GRAVITY · EVERY PLANET x3 AND CLIMBING' },
+  clouds: { id: 'clouds', name: 'CLOUD KINGDOM', how: 'score', at: 250000, look: 'clouds', frames: 600, startMult: 3, step: 3, maxMult: 15,
+            ink: '#8A3FFC', inkDim: '138,63,252', bg: '#f3b8d8', art: 'realm-clouds.jpg', bouncy: true, opener: 'THE SKY OPENS!', intro: 'CLOUD BUNS BOUNCE YOU HIGHER' },
 };
-const REALM_ORDER = ['code'];          // future realms join this list (see the PR for the ideas)
+const REALM_ORDER = ['code', 'upside', 'galaxy', 'clouds'];
 const REALM_IN = 75, REALM_OUT = 75;   // transition frames in and out
-const REALM_MAX_VISITS = 2;            // per run
-const REALM_FROM_STAGE = 3;            // the passage only starts showing up once the run reaches stage 3 (Kyle’s Korndogs)
-function realmStageNow() { return FEAT.stages ? stage : 1 + Math.floor(boxesCompleted / 4); }   // same count when the Stages switch is off: one per Dog Parade
 const REALM_TESTHOST = /\.pages\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const REALM_Q = REALM_TESTHOST ? new URLSearchParams(location.search) : null;
-const REALM_TEST = !!(REALM_Q && REALM_Q.get('realm') === 'test');
+const REALM_TEST_ARG = REALM_Q ? REALM_Q.get('realm') : null;
+const REALM_TEST = REALM_TEST_ARG === 'test' || !!REALMS[REALM_TEST_ARG];
+const REALM_ONLY = REALMS[REALM_TEST_ARG] ? REALM_TEST_ARG : null;
 const REALM_FORCE = REALM_Q && (REALM_Q.get('realms') === 'on' || REALM_Q.get('realms') === 'off') ? REALM_Q.get('realms') === 'on' : null;
 function realmsOn() { return REALM_TEST || (REALM_FORCE !== null ? REALM_FORCE : !!FEAT.realms); }
-let realm = null, passage = null, realmWait = 0, realmHint = 0, realmHintY = 0, realmVisits = 0, realmRain = null, realmLastTotal = 0;
-function realmFirstWait() { return REALM_TEST ? 240 : 600 + Math.floor(Math.random() * 900); }    // 10-25 s of play after reaching stage 3
-function realmNextWait() { return REALM_TEST ? 600 : 2400 + Math.floor(Math.random() * 1800); }   // 40-70 s
-function realmReset() { realm = null; passage = null; realmHint = 0; realmVisits = 0; realmLastTotal = 0; realmWait = realmFirstWait(); }
-function realmCur() { return REALMS[REALM_ORDER[(realmVisits - 1 + REALM_ORDER.length) % REALM_ORDER.length]] || REALMS.code; }
-function realmNextDef() { return REALMS[REALM_ORDER[realmVisits % REALM_ORDER.length]] || REALMS.code; }
-// the passage: count down while playing, hint, then drift in from the right
+function realmEnabled(id) { return REALM_ONLY ? id === REALM_ONLY : REALM_TEST || !REALM_LIST || REALM_LIST.indexOf(id) >= 0; }
+function realmStageNow() { return FEAT.stages ? stage : 1 + Math.floor(boxesCompleted / 4); }   // with Stages off, one stage per Dog Parade
+function realmScoreAt(d) { return REALM_ONLY ? 0 : REALM_TEST ? d.at / 100 : d.at; }
+let realm = null, passage = null, realmWait = 0, realmHint = 0, realmHintDef = null, realmHintY = 0, realmSeen = {}, realmRain = null, realmStars = null;
+const realmArt = {};
+function realmLoadArt() {
+  REALM_ORDER.forEach(id => { const d = REALMS[id]; if (d.art && !realmArt[id] && realmEnabled(id)) { const im = new Image(); im.src = d.art; realmArt[id] = im; } });
+  if (!realmArt.planet && realmEnabled('galaxy')) { const im = new Image(); im.src = 'realm-bun-planet.png'; realmArt.planet = im; }
+}
+function realmImg(k) { const im = realmArt[k]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
+function realmFirstWait() { return REALM_TEST ? 240 : 600 + Math.floor(Math.random() * 900); }    // 10-25 s after a secret realm becomes possible
+function realmNextWait() { return REALM_TEST ? 420 : 2400 + Math.floor(Math.random() * 1800); }   // 40-70 s
+function realmReset() { realm = null; passage = null; realmHint = 0; realmSeen = {}; realmWait = realmFirstWait(); if (realmsOn()) realmLoadArt(); }
+function realmNextSecret() {
+  for (const id of REALM_ORDER) { const d = REALMS[id]; if (d.how === 'secret' && realmEnabled(id) && !realmSeen[id] && (REALM_TEST || realmStageNow() >= d.fromStage)) return d; }
+  return null;
+}
+function realmFlipped() { return !!(realm && realm.phase === 'stay' && realm.def.flip); }
+function realmGrav() { return !realm || realm.phase !== 'stay' ? 1 : realm.def.flip ? -1 : realm.def.low ? 0.45 : 1; }
+function realmFlap() { return !realm ? FLAP_POWER : realm.def.flip ? -FLAP_POWER : realm.def.low ? FLAP_POWER * 0.62 : FLAP_POWER; }
+// secret passages and score realms, checked every update while playing in the kitchen
 function realmPassageUpdate() {
   if (!realmsOn() || realm) return;
+  for (const id of REALM_ORDER) {   // score realms open by themselves
+    const d = REALMS[id];
+    if (d.how === 'score' && realmEnabled(id) && !realmSeen[id] && score >= realmScoreAt(d) && (!REALM_ONLY || runFrames > 240)) { enterRealm(d, frank.x, frank.y); return; }
+  }
   if (passage) {
     passage.x -= scrollSpeed; passage.t++;
-    if (frank.alive && Math.abs(frank.x - passage.x) < 18 + frankGrowX() && Math.abs(frank.y - passage.y) < 44) { enterRealm(); return; }
-    if (passage.x < -40) { passage = null; realmWait = realmNextWait(); }
+    const hy = passage.def.door === 'puddle' ? 24 : 44, hx = passage.def.door === 'puddle' ? 26 : 18;
+    if (frank.alive && Math.abs(frank.x - passage.x) < hx + frankGrowX() && Math.abs(frank.y - passage.y) < hy) { enterRealm(passage.def, passage.x, passage.y); return; }
+    if (passage.x < -50) { passage = null; realmWait = realmNextWait(); }
     return;
   }
-  if (!REALM_TEST && (realmStageNow() < REALM_FROM_STAGE || realmVisits >= REALM_MAX_VISITS)) return;
   if (realmHint > 0) {
     if (--realmHint === 0) {
       if (forks.some(f => f.x > W - 140)) { realmHint = 1; return; }   // never arrive on top of a fork: wait a moment
-      passage = { x: W + 30, y: realmHintY, t: 0, def: realmNextDef() };
+      passage = { x: W + 30, y: realmHintY, t: 0, def: realmHintDef };
     }
     return;
   }
-  if (--realmWait <= 0) { realmHint = 80; realmHintY = H * (0.2 + Math.random() * 0.4); }
+  const d = realmNextSecret(); if (!d) return;
+  if (--realmWait <= 0) { realmHint = 80; realmHintDef = d; realmHintY = d.door === 'puddle' ? H * (0.8 + Math.random() * 0.05) : H * (0.2 + Math.random() * 0.4); }
 }
-function enterRealm() {
-  const def = passage ? passage.def : REALMS.code;
-  realmVisits++;
-  realm = { def: def, phase: 'in', t: 0, mult: def.startMult, chain: 0, total: 0, best: def.startMult };
+function enterRealm(def, ox, oy) {
+  realmSeen[def.id] = true;
+  realm = { def: def, phase: 'in', t: 0, mult: def.startMult, chain: 0, total: 0, ox: ox, oy: oy };
   passage = null; realmHint = 0;
   buns = []; forks = []; gameDogs = []; chili = null;
   frank.vy = 0;
-  realmRainInit();
+  if (def.look === 'code') realmRainInit();
+  if (def.look === 'galaxy') realmStars = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 1 + Math.random() * 3 }));
   sndRealmIn(); shakeAmount = 6;
 }
 function exitRealmDone() {
-  realmLastTotal = realm ? realm.total : 0;
   realm = null; realmWait = realmNextWait();
   buns = []; nextBunDist = 150; nextForkDist = Math.max(nextForkDist, 420);
   gracePeriod = Math.max(gracePeriod, 120);
-  frank.vy = -2;
+  frank.vy = -2; frank.y = Math.min(Math.max(frank.y, H * 0.25), H * 0.6);
 }
 // returns true while a transition holds the run still (update() then stops there)
 function realmUpdate() {
   if (!realm) return false;
   realm.t++;
-  realmRainStep(realm.phase === 'stay' ? 1 : 2.2);
+  if (realm.def.look === 'code') realmRainStep(realm.phase === 'stay' ? 1 : 2.2);
+  if (realmStars) for (const s of realmStars) { s.x -= s.s * 2.2; if (s.x < -20) { s.x = W + 20; s.y = Math.random() * H; } }
   if (realm.phase === 'in') {
     realmFxStep();
     if (realm.t >= REALM_IN) {
-      realm.phase = 'stay'; realm.t = 0; realmSpawnBun(W * 0.62); nextBunDist = 120;   // the first bun is already on its way
+      realm.phase = 'stay'; realm.t = 0; frank.vy = 0; realmSpawnBun(W * 0.62); nextBunDist = 120;   // the first bun is already on its way
       frank.y = Math.min(Math.max(frank.y, H * 0.25), H * 0.6);
       addFloatingText(W / 2, H * 0.42, realm.def.name, realm.def.ink, 28);
-      addFloatingText(W / 2, H * 0.42 + 34, 'EVERY BUN x' + realm.def.startMult + ' AND CLIMBING', '#FFFFFF', 16);
+      addFloatingText(W / 2, H * 0.42 + 34, realm.def.intro, '#FFFFFF', 16);
     }
     return true;
   }
@@ -3356,44 +3388,43 @@ function realmFxStep() {   // particles and floating texts keep moving during a 
   shakeAmount *= 0.85; if (shakeAmount < 0.5) shakeAmount = 0;
 }
 function realmSpawnBun(x0) {
-  const x = x0 || W + 60, prev = buns.length ? buns[buns.length - 1] : null;
+  const x = x0 || W + 60, prev = buns.length ? buns[buns.length - 1] : null, code = realm && realm.def.look === 'code';
   let y = H * (0.2 + Math.random() * 0.5);
-  if (prev) { const n = Math.max((x - prev.x) / scrollSpeed, 1); y = Math.min(Math.max(y, prev.y - 3 * n), prev.y + 2.2 * n); }
+  if (prev) { const n = Math.max((x - prev.x) / scrollSpeed, 1); y = Math.min(Math.max(y, prev.y - (code ? 3 : 2.2) * n), prev.y + 2.2 * n); }
   y = Math.min(Math.max(y, H * 0.16), H * 0.72);
-  buns.push({ x: x, y: y, type: { name: 'realm', label: null, multiplier: 1, color: '#2a6' }, condiment: null, scored: false, missed: false,
-    bobPhase: Math.random() * Math.PI * 2, moveY: null, moveDir: 1, grillTimer: 0, grilled: false, realm: true });
+  buns.push({ x: x, y: y, type: { name: 'realm', label: null, multiplier: 1, color: '#c8914a' }, condiment: null, scored: false, missed: false,
+    bobPhase: Math.random() * Math.PI * 2, moveY: null, moveDir: 1, grillTimer: 0, grilled: false, realm: true, spin: Math.random() * 6 });
 }
 function realmLand(bun) {
   streak++; franksLanded++; if (streak > bestStreak) bestStreak = streak;
   const sm = streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1.5 : 1;
   const pts = Math.floor(100 * realm.mult * sm);
   score += pts; realm.total += pts;
-  addFloatingText(bun.x, bun.y - 22, '+' + pts.toLocaleString() + ' (x' + realm.mult + (sm > 1 ? ' · streak x' + sm : '') + ')', realm.def.ink, 20);
+  addFloatingText(bun.x, bun.y + (realm.def.flip ? 52 : -22), '+' + pts.toLocaleString() + ' (x' + realm.mult + (sm > 1 ? ' · streak x' + sm : '') + ')', realm.def.ink, 20);
   addParticles(bun.x, bun.y, realm.def.ink, 14); shakeAmount = 4; sndLand(); sndRealmBlip(realm.chain);
   realm.chain++; realm.mult = Math.min(realm.def.maxMult, realm.def.startMult + realm.chain * realm.def.step);
-  if (realm.mult > realm.best) realm.best = realm.mult;
-  frank.vy = FLAP_POWER * 0.7; frank.squash = 0.7; frank.stretch = 1.4;
+  frank.vy = realm.def.bouncy ? FLAP_POWER * 1.3 : realmFlap() * 0.7; frank.squash = 0.7; frank.stretch = 1.4;
 }
 function realmMiss() {   // no life lost in a realm: the multiplier starts over
   streak = 0;
-  if (realm.chain > 0) addFloatingText(Math.max(frank.x + 60, 120), frank.y - 30, 'x' + realm.def.startMult, '#BBBBBB', 20);
+  if (realm.chain > 0) addFloatingText(Math.max(frank.x + 60, 120), frank.y - 30, 'x' + realm.def.startMult, '#FFFFFF', 20);
   realm.chain = 0; realm.mult = realm.def.startMult;
 }
-function realmFloor() { frank.vy = FLAP_POWER; frank.squash = 1.3; frank.stretch = 0.7; if (realm.phase === 'stay') realmMiss(); }
-// sounds (drawn from tones, no files)
+function realmFloor() { frank.vy = realmFlap() * (realm.def.low ? 1.3 : 1); frank.squash = 1.3; frank.stretch = 0.7; if (realm.phase === 'stay') realmMiss(); }
+// sounds (made from tones, no files)
 function sndRealmIn() { [880, 660, 494, 370, 277, 208].forEach((f, i) => setTimeout(() => playTone(f, 0.09, 'square', 0.07), i * 55)); setTimeout(() => playTone(110, 0.5, 'sawtooth', 0.06), 330); }
 function sndRealmOut() { [208, 277, 370, 494, 660, 880].forEach((f, i) => setTimeout(() => playTone(f, 0.09, 'square', 0.07), i * 55)); }
 function sndRealmBlip(n) { const f = 520 * Math.pow(1.122, Math.min(n, 8)); playTone(f, 0.06, 'square', 0.06); setTimeout(() => playTone(f * 1.5, 0.08, 'square', 0.05), 60); }
-// --- drawing: falling characters, made in code (no image files)
+// --- The Code Realm's falling characters, made in code (no image files)
 function realmRainInit() {
-  const g = (realm ? realm.def : REALMS.code).glyphs, cols = Math.ceil(W / 16) + 1;
+  const g = REALMS.code.glyphs, cols = Math.ceil(W / 16) + 1;
   realmRain = [];
   for (let i = 0; i < cols; i++) realmRain.push({ x: i * 16 + 8, y: -Math.random() * H, sp: 2 + Math.random() * 3.5, len: 8 + Math.floor(Math.random() * 12),
     ch: Array.from({ length: 22 }, () => g[Math.floor(Math.random() * g.length)]) });
 }
 function realmRainStep(k) {
   if (!realmRain) return;
-  const g = realm ? realm.def.glyphs : REALMS.code.glyphs;
+  const g = REALMS.code.glyphs;
   for (const c of realmRain) {
     c.y += c.sp * k;
     if (c.y - c.len * 16 > H) { c.y = -Math.random() * 120; c.sp = 2 + Math.random() * 3.5; }
@@ -3402,7 +3433,7 @@ function realmRainStep(k) {
 }
 function drawRealmRain(alpha) {
   if (!realmRain) return;
-  const d = realm ? realm.def : REALMS.code;
+  const d = REALMS.code;
   ctx.save(); ctx.font = 'bold 15px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const c of realmRain) {
     for (let k = 0; k < c.len; k++) {
@@ -3418,16 +3449,26 @@ function realmInView() { return !!realm && !(realm.phase === 'in' && realm.t < 4
 function drawRealmBG() {
   const d = realm.def;
   ctx.fillStyle = d.bg; ctx.fillRect(0, 0, W, H);
-  // a faint scrolling grid floor gives the sense of speed
-  ctx.save(); ctx.strokeStyle = `rgba(${d.inkDim},0.10)`; ctx.lineWidth = 1;
-  for (let gx = -(scrollX % 40); gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
-  for (let gy = 20; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
-  ctx.restore();
-  drawRealmRain(0.75);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);   // scanlines
-  const g = ctx.createLinearGradient(0, 0, 0, 110); g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  const im = d.art ? realmImg(d.id) : null;
+  if (im) {   // the realm's art fills the screen and scrolls slowly, mirrored every other tile so the seams match
+    const th = H, tw = im.naturalWidth * th / im.naturalHeight;
+    ctx.save();
+    if (d.flipArt) { ctx.translate(0, H); ctx.scale(1, -1); }
+    drawKitchenTiles(im, scrollX * 0.3, tw, 0, th, true);
+    ctx.restore();
+  }
+  if (d.look === 'code') {
+    ctx.save(); ctx.strokeStyle = `rgba(${d.inkDim},0.10)`; ctx.lineWidth = 1;   // a faint scrolling grid gives the sense of speed
+    for (let gx = -(scrollX % 40); gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+    for (let gy = 20; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+    ctx.restore();
+    drawRealmRain(0.75);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);   // scanlines
+  }
+  if (realmStars) { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; for (const s of realmStars) { ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + s.s * 7, s.y); ctx.stroke(); } ctx.restore(); }
+  const g = ctx.createLinearGradient(0, 0, 0, 110); g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, 110);   // keeps the score readable
-  if (frank.alive) {   // soft glow behind the hot dog so it pops on the dark screen
+  if (frank.alive && d.look !== 'clouds') {   // soft glow behind the hot dog so it pops
     const fg = ctx.createRadialGradient(frank.x, frank.y, 4, frank.x, frank.y, 52);
     fg.addColorStop(0, `rgba(${d.inkDim},0.35)`); fg.addColorStop(1, `rgba(${d.inkDim},0)`);
     ctx.fillStyle = fg; ctx.fillRect(frank.x - 52, frank.y - 52, 104, 104);
@@ -3435,44 +3476,73 @@ function drawRealmBG() {
 }
 function drawRealmBun(b) {
   const d = realm ? realm.def : REALMS.code, x = b.x, y = b.y + Math.sin(b.bobPhase) * 3, hw = BUN_W / 2, hh = BUN_H / 2;
-  ctx.save(); ctx.translate(x, y);
-  ctx.beginPath(); ctx.moveTo(-hw + 7, 1); ctx.lineTo(hw - 7, 1); ctx.bezierCurveTo(hw + 5, 1, hw + 5, hh + 5, hw - 7, hh + 5); ctx.lineTo(-hw + 7, hh + 5); ctx.bezierCurveTo(-hw - 5, hh + 5, -hw - 5, 1, -hw + 7, 1); ctx.closePath();
-  ctx.fillStyle = 'rgba(0,40,12,0.9)'; ctx.fill();
-  ctx.shadowColor = d.ink; ctx.shadowBlur = b.scored ? 4 : 12; ctx.strokeStyle = d.ink; ctx.lineWidth = 2; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-hw + 2, -2); ctx.bezierCurveTo(-hw + 2, -hh - 6, hw - 2, -hh - 6, hw - 2, -2); ctx.stroke();   // top half, open
-  ctx.shadowBlur = 0; ctx.strokeStyle = `rgba(${d.inkDim},0.45)`; ctx.lineWidth = 1;
-  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 10, 3); ctx.lineTo(i * 10, hh + 3); ctx.stroke(); }
-  if (!b.scored && realm && realm.phase === 'stay') {
-    ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 13px "Courier New", monospace'; ctx.textAlign = 'center';
-    ctx.fillText('x' + realm.mult, 0, -hh - 10);
+  if (d.look === 'upside') {   // the usual bun, hanging upside down
+    ctx.save(); ctx.translate(0, 2 * (y + hh)); ctx.scale(1, -1); drawBun(b); ctx.restore();
+  } else if (d.look === 'galaxy' && realmImg('planet')) {
+    const im = realmImg('planet');
+    ctx.save(); ctx.translate(x, y + hh); ctx.rotate(Math.sin(b.spin + b.bobPhase * 0.5) * 0.18); ctx.drawImage(im, -39, -26, 78, 52); ctx.restore();
+  } else if (d.look === 'clouds') {
+    ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.shadowColor = 'rgba(160,90,170,0.35)'; ctx.shadowBlur = 8;
+    [[-26, 22, 15], [-8, 26, 18], [12, 25, 17], [28, 22, 13], [2, 18, 16]].forEach(c => { ctx.beginPath(); ctx.arc(x + c[0], y + c[1], c[2], 0, Math.PI * 2); ctx.fill(); });
+    ctx.restore(); drawBun(b);
+  } else if (d.look === 'code') {
+    ctx.save(); ctx.translate(x, y);
+    ctx.beginPath(); ctx.moveTo(-hw + 7, 1); ctx.lineTo(hw - 7, 1); ctx.bezierCurveTo(hw + 5, 1, hw + 5, hh + 5, hw - 7, hh + 5); ctx.lineTo(-hw + 7, hh + 5); ctx.bezierCurveTo(-hw - 5, hh + 5, -hw - 5, 1, -hw + 7, 1); ctx.closePath();
+    ctx.fillStyle = 'rgba(0,40,12,0.9)'; ctx.fill();
+    ctx.shadowColor = d.ink; ctx.shadowBlur = b.scored ? 4 : 12; ctx.strokeStyle = d.ink; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-hw + 2, -2); ctx.bezierCurveTo(-hw + 2, -hh - 6, hw - 2, -hh - 6, hw - 2, -2); ctx.stroke();   // top half, open
+    ctx.shadowBlur = 0; ctx.strokeStyle = `rgba(${d.inkDim},0.45)`; ctx.lineWidth = 1;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 10, 3); ctx.lineTo(i * 10, hh + 3); ctx.stroke(); }
+    ctx.restore();
+  } else drawBun(b);
+  if (!b.scored && realm && realm.phase === 'stay') {   // what this bun pays
+    ctx.save(); ctx.font = 'bold 13px "Courier New", monospace'; ctx.textAlign = 'center';
+    const ly = d.flip ? y + hh * 2 + 24 : y - hh - 10;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3; ctx.strokeText('x' + realm.mult, x, ly);
+    ctx.fillStyle = '#FFFFFF'; ctx.fillText('x' + realm.mult, x, ly);
+    ctx.restore();
   }
-  ctx.restore();
+}
+function drawRealmFrank(fn) {   // upside down in the Upside-Down Kitchen
+  if (!realmFlipped()) { fn(); return; }
+  ctx.save(); ctx.translate(0, 2 * frank.y); ctx.scale(1, -1); fn(); ctx.restore();
 }
 function drawPassage() {
   if (!realmsOn()) return;
-  const d = (passage && passage.def) || realmNextDef();
   ctx.save(); ctx.font = 'bold 13px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (realmHint > 0 && !passage) {   // the only hint: a few characters dripping down the right edge
-    const t = 80 - realmHint;
-    for (let i = 0; i < 4; i++) {
-      const yy = t * 4 - i * 15; if (yy < 0) continue;
-      ctx.fillStyle = `rgba(${d.inkDim},${0.7 - i * 0.15})`;
-      ctx.fillText(d.glyphs[(i + Math.floor(t / 6)) % d.glyphs.length], W - 14, Math.min(yy, realmHintY));
+  if (realmHint > 0 && !passage && realmHintDef) {   // the only hint, at the right edge
+    const d = realmHintDef, t = 80 - realmHint;
+    if (d.door === 'puddle') {   // a few bubbles rising from the counter
+      for (let i = 0; i < 3; i++) { const yy = H - 40 - ((t * 1.6 + i * 22) % 70); ctx.strokeStyle = `rgba(190,150,255,${0.6 - i * 0.12})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(W - 16 + (i - 1) * 6, yy, 3 + i, 0, Math.PI * 2); ctx.stroke(); }
+    } else {   // a few characters dripping down
+      for (let i = 0; i < 4; i++) {
+        const yy = t * 4 - i * 15; if (yy < 0) continue;
+        ctx.fillStyle = `rgba(${d.inkDim},${0.7 - i * 0.15})`;
+        ctx.fillText(d.glyphs[(i + Math.floor(t / 6)) % d.glyphs.length], W - 14, Math.min(yy, realmHintY));
+      }
     }
   }
   if (passage) {
-    const p = passage, flick = 0.45 + 0.35 * ((Math.floor(p.t / 3) * 7919) % 10) / 10;
-    const jx = (Math.floor(p.t / 4) % 9 === 0) ? (Math.random() - 0.5) * 8 : 0;
-    ctx.globalAlpha = flick;
-    ctx.fillStyle = 'rgba(0,12,4,0.75)'; ctx.fillRect(p.x - 13 + jx, p.y - 42, 26, 84);
-    ctx.beginPath(); ctx.rect(p.x - 13 + jx, p.y - 42, 26, 84); ctx.clip();
-    for (let i = 0; i < 7; i++) {
-      const yy = p.y - 42 + ((p.t * 2.5 + i * 13) % 98) - 7;
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(220,255,225,0.95)' : `rgba(${d.inkDim},0.85)`;
-      ctx.fillText(d.glyphs[(i * 5 + Math.floor(p.t / 5)) % d.glyphs.length], p.x + jx + (i % 2 ? 4 : -4), yy);
+    const p = passage, d = p.def, flick = 0.45 + 0.35 * ((Math.floor(p.t / 3) * 7919) % 10) / 10;
+    if (d.door === 'puddle') {   // a shimmering puddle hovering over the counter
+      ctx.globalAlpha = 0.55 + 0.2 * Math.sin(p.t * 0.15);
+      const g = ctx.createLinearGradient(p.x - 28, 0, p.x + 28, 0); g.addColorStop(0, '#7b4dff'); g.addColorStop(0.5, '#3fe0d0'); g.addColorStop(1, '#ff6ad5');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(p.x, p.y, 28, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 2; i++) { const r = ((p.t * 0.6 + i * 14) % 28); ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.28, 0, 0, Math.PI * 2); ctx.stroke(); }
+    } else {
+      const jx = (Math.floor(p.t / 4) % 9 === 0) ? (Math.random() - 0.5) * 8 : 0;
+      ctx.globalAlpha = flick;
+      ctx.fillStyle = 'rgba(0,12,4,0.75)'; ctx.fillRect(p.x - 13 + jx, p.y - 42, 26, 84);
+      ctx.beginPath(); ctx.rect(p.x - 13 + jx, p.y - 42, 26, 84); ctx.clip();
+      for (let i = 0; i < 7; i++) {
+        const yy = p.y - 42 + ((p.t * 2.5 + i * 13) % 98) - 7;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(220,255,225,0.95)' : `rgba(${d.inkDim},0.85)`;
+        ctx.fillText(d.glyphs[(i * 5 + Math.floor(p.t / 5)) % d.glyphs.length], p.x + jx + (i % 2 ? 4 : -4), yy);
+      }
+      ctx.restore(); ctx.save(); ctx.globalAlpha = flick;
+      ctx.strokeStyle = d.ink; ctx.lineWidth = 1; ctx.strokeRect(p.x - 13 + jx + 0.5, p.y - 42 + 0.5, 25, 83);
     }
-    ctx.restore(); ctx.save(); ctx.globalAlpha = flick;
-    ctx.strokeStyle = d.ink; ctx.lineWidth = 1; ctx.strokeRect(p.x - 13 + jx + 0.5, p.y - 42 + 0.5, 25, 83);
   }
   ctx.restore();
 }
@@ -3480,23 +3550,33 @@ function drawRealmOverlay() {   // the transitions in and out, and the timer bar
   if (!realm) return;
   const d = realm.def, t = realm.t;
   if (realm.phase === 'in' || realm.phase === 'out') {
-    let dark;
-    if (realm.phase === 'in') dark = t < 40 ? t / 40 : 1 - (t - 40) / 35;
-    else dark = t < 38 ? t / 38 : 1 - (t - 38) / 37;
-    // glitch: shift a few bands of the picture sideways
-    const k = canvas.width / W;
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    for (let i = 0; i < 5; i++) {
-      const sy = Math.floor(Math.random() * H), sh = 6 + Math.floor(Math.random() * 26), dx = (Math.random() - 0.5) * 40 * Math.sin(Math.PI * Math.min(1, dark + 0.1));
-      try { ctx.drawImage(canvas, 0, sy * k, canvas.width, sh * k, dx * k, sy * k, canvas.width, sh * k); } catch (e) {}
+    if (d.look === 'code') {
+      const dark = realm.phase === 'in' ? (t < 40 ? t / 40 : 1 - (t - 40) / 35) : (t < 38 ? t / 38 : 1 - (t - 38) / 37);
+      const k = canvas.width / W;   // glitch: shift a few bands of the picture sideways
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (let i = 0; i < 5; i++) {
+        const sy = Math.floor(Math.random() * H), sh = 6 + Math.floor(Math.random() * 26), dx = (Math.random() - 0.5) * 40 * Math.sin(Math.PI * Math.min(1, dark + 0.1));
+        try { ctx.drawImage(canvas, 0, sy * k, canvas.width, sh * k, dx * k, sy * k, canvas.width, sh * k); } catch (e) {}
+      }
+      ctx.restore();
+      ctx.fillStyle = `rgba(0,0,0,${Math.max(0, Math.min(1, dark)) * 0.92})`; ctx.fillRect(0, 0, W, H);
+      drawRealmRain(Math.min(1, dark * 1.4));
+    } else {   // a portal: a circle of the realm's color opens from where it began, then closes back onto the kitchen
+      const R = Math.hypot(W, H), ox = realm.ox || W / 2, oy = realm.oy || H / 2;
+      ctx.save(); ctx.fillStyle = d.bg;
+      if (realm.phase === 'in' && t < 40) { const r = R * Math.pow(t / 40, 1.6); ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = d.ink; ctx.lineWidth = 4; ctx.stroke(); }
+      else if (realm.phase === 'in') { ctx.globalAlpha = 1 - (t - 40) / 35; ctx.fillRect(0, 0, W, H); }
+      else if (t < 38) { ctx.globalAlpha = t / 38; ctx.fillRect(0, 0, W, H); }
+      else { const r = R * Math.pow((t - 38) / 37, 1.6); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(frank.x, frank.y, r, 0, Math.PI * 2, true); ctx.fill('evenodd'); }
+      ctx.restore();
     }
-    ctx.restore();
-    ctx.fillStyle = `rgba(0,0,0,${Math.max(0, Math.min(1, dark)) * 0.92})`; ctx.fillRect(0, 0, W, H);
-    drawRealmRain(Math.min(1, dark * 1.4));
+    drawFloatingTexts();   // keep "BACK TO THE KITCHEN" and the realm total above the transition
     if (realm.phase === 'in' && t < 50) {
       ctx.save(); ctx.globalAlpha = Math.min(1, t / 10, (50 - t) / 10); ctx.textAlign = 'center';
-      ctx.fillStyle = d.ink; ctx.font = 'bold 22px "Courier New", monospace';
-      ctx.fillText('SECRET PASSAGE FOUND', W / 2, H * 0.36);
+      ctx.font = 'bold 22px "Courier New", monospace';
+      const msg = d.how === 'score' ? d.opener : 'SECRET PASSAGE FOUND';
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 4; ctx.strokeText(msg, W / 2, H * 0.36);
+      ctx.fillStyle = d.ink; ctx.fillText(msg, W / 2, H * 0.36);
       ctx.restore();
     }
     return;
@@ -3504,8 +3584,10 @@ function drawRealmOverlay() {   // the transitions in and out, and the timer bar
   const bx = 12, by = 76, bw = W - 24, bh = 8, left = Math.max(0, 1 - t / d.frames);
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; rrect(bx, by, bw, bh, 4); ctx.fill();
   ctx.fillStyle = d.ink; rrect(bx, by, bw * left, bh, 4); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 11px "Courier New", monospace'; ctx.textAlign = 'center';
-  ctx.fillText(d.name + ' · x' + realm.mult + ' · ' + Math.ceil((d.frames - t) / 60) + 's', W / 2, by + 21);
+  ctx.font = 'bold 11px "Courier New", monospace'; ctx.textAlign = 'center';
+  const label = d.name + ' · x' + realm.mult + ' · ' + Math.ceil((d.frames - t) / 60) + 's';
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3; ctx.strokeText(label, W / 2, by + 21);
+  ctx.fillStyle = '#fff'; ctx.fillText(label, W / 2, by + 21);
 }
 
 // --- Second Wind: once a run, after the last life, spend BunBux to keep going (switch: FEAT.secondwind)
@@ -4010,7 +4092,7 @@ function onTap() {
   if (state === STATE.GAMEOVER) { if (gameOverDelay > 40) resetGame(); return; }
   if (state === STATE.WIND) return;   // only its buttons answer (isWindTap)
   tapping = true;
-  if (frank.alive) { frank.vy = FLAP_POWER; frank.squash = 1.3; frank.stretch = 0.7; sndFlap(); }
+  if (frank.alive) { frank.vy = realm ? realmFlap() : FLAP_POWER; frank.squash = 1.3; frank.stretch = 0.7; sndFlap(); }
 }
 function onRelease() { tapping = false; }
 const MUTE_BTN = { x: 20, y: 0, size: 36 }; // y set dynamically in draw
@@ -4300,11 +4382,11 @@ function update() {
   if (state !== STATE.PLAYING) { if (state === STATE.GAMEOVER) gameOverDelay++; return; }
   if (realmUpdate()) return;   // a Secret Realm transition holds the run still
 
-  frank.vy += GRAVITY; frank.y += frank.vy;
+  frank.vy += GRAVITY * realmGrav(); frank.y += frank.vy;   // realmGrav(): 1 in the kitchen (flipped or lighter in some Secret Realms)
   frank.squash += (1-frank.squash)*0.15;
   frank.stretch += (1-frank.stretch)*0.15;
-  if (frank.y < 10) { frank.y=10; frank.vy=0.5; }
-  if (frank.y > H-30) { frank.y=H-30; frank.vy=0; if (realm) realmFloor(); else loseLife(); }
+  if (frank.y < 10) { frank.y=10; if (realmFlipped()) realmFloor(); else frank.vy=0.5; }
+  if (frank.y > H-30) { frank.y=H-30; frank.vy=0; if (realmFlipped()) frank.vy=-0.5; else if (realm) realmFloor(); else loseLife(); }
 
   scrollX += scrollSpeed;
   nextBunDist -= scrollSpeed;
@@ -4326,7 +4408,7 @@ function update() {
     }
     if (!b.scored && !b.missed && frank.alive) {
       const by = b.y + Math.sin(b.bobPhase)*3;
-      if (frank.x>b.x-BUN_W/2-5 && frank.x<b.x+BUN_W/2+5 && frank.y>by-10-frankGrowY() && frank.y<by+BUN_H+5 && frank.vy>0) {
+      if (frank.x>b.x-BUN_W/2-5 && frank.x<b.x+BUN_W/2+5 && frank.y>by-10-frankGrowY() && frank.y<by+BUN_H+5 && (realmFlipped() ? frank.vy<0 : frank.vy>0)) {
         b.scored = true; landFrank(b);
         if (state === STATE.BONUS) break; // landFrank may have cleared buns via startBonusRound
       }
@@ -5893,10 +5975,12 @@ function draw() {
   for (const b of buns) { if (b.realm) drawRealmBun(b); else drawBun(b); }
   if (!realm) { drawForks(); drawGameDogs(); drawChili(); if (state===STATE.PLAYING) drawPassage(); }
   if (state===STATE.PLAYING&&frank.alive) {
+    drawRealmFrank(() => {
     drawSafeGlow();
     drawFrank(frank.x,frank.y,frank.squash,frank.stretch);
     fxSheen(frank.x,frank.y,frank.squash,frank.stretch);
     if (Math.abs(frank.vy)>3) { ctx.globalAlpha=0.25; drawFrank(frank.x,frank.y-frank.vy*1.5,frank.squash*0.9,frank.stretch*0.9); ctx.globalAlpha=1; }
+    });
   }
   drawParticles(); fxDraw(); drawFloatingTexts();
   if (state===STATE.PLAYING && !realm) drawChiliRushOverlay();
