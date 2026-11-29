@@ -2050,6 +2050,7 @@ const MUSIC_CHORDS = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50]];  
 const MUSIC_MELODY = [72,0,76,0, 79,0,76,74, 72,0,0,74, 76,0,72,0,  69,0,72,0, 76,0,74,72, 69,0,0,71, 72,0,69,0,
                       65,0,69,0, 72,0,74,72, 69,0,0,67, 65,0,69,0,  67,0,71,0, 74,0,76,74, 71,0,72,0, 74,0,0,0];
 function musicMode() {
+  if (paused) return 'off';   // quiet while paused
   if (state === STATE.BONUS) return 'bonus';
   if (state === STATE.PLAYING) return chiliRush > 0 ? 'rush' : 'play';
   if (state === STATE.MENU || state === STATE.INTRO) return 'menu';
@@ -2854,8 +2855,9 @@ if (!(bestScore >= 0 && bestScore < 1e9)) bestScore = 0;
 // firsttips starts on, so a brand-new player gets the tips even before flags.json arrives; flags.json can still turn it off.
 // metrics: anonymous play stats (one short summary per finished game, see "Anonymous play stats" below).
 // realms: timed bonus realms mid-run, secret or opened by score (see "Secret Realms"); test copies: ?realms=on, ?realm=test, ?realm=<id>.
+// pause: the ⏸ button during a run (Resume or Quit to the start screen); the game also pauses when the tab or app goes to the background.
 // xmasgift: one free BunBux costume per player, only between the dates in "xmasgiftwindow" (see "Christmas gift" below).
-const FEAT = { xmasgift: false, metrics: false, stages: false, secondwind: false, firsttips: true, mergecode: false, christmas: false, realms: false, soccer: false, basketball: false, football: false, waterpolo: false, golf: false, baseball: false, cricket: false, hockey: false };
+const FEAT = { xmasgift: false, metrics: false, stages: false, secondwind: false, firsttips: true, mergecode: false, christmas: false, realms: false, pause: false, soccer: false, basketball: false, football: false, waterpolo: false, golf: false, baseball: false, cricket: false, hockey: false };
 // sportdates: optional windows for the sports, e.g. { "soccer": { "from": "2026-12-01", "until": "2027-01-05" } } (dates on the
 // player's clock, both days included). A sport shows only while its switch is on AND today is inside its window (no window = always).
 // sportstag: the badge on every sport card in the picker ("" hides it). Kept apart from the true/false switches so older copies ignore them.
@@ -4028,6 +4030,7 @@ function spawnBun() {
 }
 
 function resetGame() {
+  paused = false; resumeCount = 0;
   stopChaseEffects(); wavDuckUntil = 0;   // skipping the intro cuts the chase foley; gameplay music starts once
   frank = { x:70, y:H*0.4, vy:0, squash:1, stretch:1, alive:true };
   soccerKickUntil = frameCount + 28; soccerCheerUntil = 0;   // Soccer mode: the player kicks off
@@ -4134,6 +4137,7 @@ function isMuteTap(clientX, clientY) {
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
   const t = e.touches[0];
+  if (pauseTap(t.clientX, t.clientY)) return;
   if (modeTap(t.clientX, t.clientY)) return;
   if (isWindTap(t.clientX, t.clientY)) return;
   if (isMuteTap(t.clientX, t.clientY)) { muted = !muted; return; }
@@ -4151,6 +4155,7 @@ canvas.addEventListener('touchstart', e => {
 let howtoArmed = false;
 canvas.addEventListener('touchend',   e => { e.preventDefault(); if (howtoArmed) { howtoArmed = false; howtoOpen(); return; } if (shareArmed) { shareArmed = false; shareScore(); return; } onRelease(); });   // share sheets need touchend, not touchstart
 canvas.addEventListener('mousedown', e => {
+  if (pauseTap(e.clientX, e.clientY)) return;
   if (modeTap(e.clientX, e.clientY)) return;
   if (isWindTap(e.clientX, e.clientY)) return;
   if (isMuteTap(e.clientX, e.clientY)) { muted = !muted; return; }
@@ -4167,7 +4172,7 @@ canvas.addEventListener('mousedown', e => {
 });
 canvas.addEventListener('mouseup', onRelease);
 document.addEventListener('keydown', e => {
-  if (e.code === 'Space') { if (packsIsOpen() || skinsIsOpen() || howtoIsOpen()) return; e.preventDefault(); if (modeOpen) { modeOpen = false; return; } if (scoresOpen) { scoresOpen = false; return; } onTap(); }
+  if (e.code === 'Space') { if (paused) { e.preventDefault(); return; } if (packsIsOpen() || skinsIsOpen() || howtoIsOpen()) return; e.preventDefault(); if (modeOpen) { modeOpen = false; return; } if (scoresOpen) { scoresOpen = false; return; } onTap(); }
 });
 document.addEventListener('keyup',   e => { if (e.code === 'Space') onRelease(); });
 
@@ -4353,6 +4358,8 @@ function drawBonusRound() {
 }
 
 function update() {
+  if (paused) return;   // Pause: nothing steps, so no timer or clock moves
+  if (resumeCount > 0) { resumeCount--; return; }   // 3-2-1 after Resume
   frameCount++;
   if (state === STATE.PLAYING || state === STATE.BONUS) runFrames++;
   if (state === STATE.INTRO) { updateIntro(); return; }
@@ -4576,9 +4583,9 @@ function statCreditsNote() {
     'When a game ends we count its score and how far it got, with no name or ID. <a href="privacy.html#play-stats" target="_blank" rel="noopener">Privacy Policy</a>';
 }
 
-function finishRun() {   // the run is over: Game Over, saves and awards
+function finishRun(quit) {   // the run is over: Game Over, saves and awards (quit: from Pause, which goes on to the start screen)
   {
-    state=STATE.GAMEOVER; frank.alive=false; sndGameOver();
+    state=STATE.GAMEOVER; frank.alive=false; if (!quit) sndGameOver();
     const wasBest = score>bestScore && bestScore>0;
     if (score>bestScore) { bestScore=score; safeSet('fb_best',bestScore.toString()); }
     reviewMaybeAsk(wasBest);
@@ -5907,6 +5914,96 @@ function drawIntro() {
   }
 }
 
+// --- Pause (switch: FEAT.pause in flags.json; test copies: ?pause=on|off). A ⏸ button sits in the sound buttons' row during a run
+// and the Dog Parade. Paused, the game stops stepping, so nothing moves and no timer runs (Chili Rush, the safe glow, the Dog Parade,
+// a Secret Realm's clock and its stage all count game steps, not real time): pausing never buys extra time. Resume counts 3-2-1 first.
+// Quit ends the run exactly like a Game Over (best score, Wienerboard, BunBux, costume and kitchen awards, stats) and goes to the
+// start screen. No Second Wind is offered on Quit. Hiding the tab or sending the app to the background pauses a run on its own.
+let paused = false, resumeCount = 0;
+const RESUME_FRAMES = 90;   // 3-2-1 before play picks up again (1.5 s)
+function pauseOn() { return !!FEAT.pause; }
+function pauseCanShow() { return pauseOn() && (state === STATE.PLAYING || state === STATE.BONUS) && frank.alive; }
+function pauseBtnRect() { const y = muteRowY === null ? H - 50 : muteRowY; return { x: 14 + 92, y: y, size: 36 }; }   // just right of the music button
+function pauseResumeRect() { const w = Math.min(240, W - 60); return { x: W/2 - w/2, y: H * 0.46, w: w, h: 52 }; }
+function pauseQuitRect() { const w = Math.min(200, W - 80); return { x: W/2 - w/2, y: H * 0.46 + 70, w: w, h: 44 }; }
+function pauseGo() {
+  if (paused || !pauseCanShow()) return;
+  paused = true; resumeCount = 0; tapping = false; shakeAmount = 0;
+}
+function pauseResume() { if (!paused) return; paused = false; resumeCount = RESUME_FRAMES; }
+function pauseQuit() {
+  paused = false; resumeCount = 0;
+  finishRun(true);   // saves and awards, same as Game Over
+  realmReset(); buns = []; forks = []; gameDogs = []; bonusDogs = []; chili = null; chiliRush = 0;
+  particles = []; floatingTexts = []; splats = []; shakeAmount = 0; stageBanner = 0;
+  state = STATE.MENU;
+}
+// Taps: returns true when the tap was used here. While paused, every tap is used except the sound and music buttons.
+function pauseTap(clientX, clientY) {
+  if (!pauseOn() && !paused) return false;
+  const p = toCanvasXY(clientX, clientY);
+  if (paused) {
+    if (isMuteTap(clientX, clientY) || isMusicTap(clientX, clientY)) return false;
+    if (windHit(pauseResumeRect(), p)) { ensureAudio(); pauseResume(); return true; }
+    if (windHit(pauseQuitRect(), p)) { ensureAudio(); pauseQuit(); return true; }
+    return true;
+  }
+  if (resumeCount > 0) return false;
+  if (!pauseCanShow()) return false;
+  const b = pauseBtnRect();
+  if (p.x > b.x - 6 && p.x < b.x + b.size + 8 && p.y > b.y - 10 && p.y < b.y + b.size + 10) { pauseGo(); return true; }
+  return false;
+}
+// Leaving the game (another tab, another app, the phone's lock button) pauses a run
+function pauseAuto() { if (pauseCanShow() && !paused) pauseGo(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseAuto(); });
+window.addEventListener('pagehide', pauseAuto);
+window.addEventListener('blur', pauseAuto);
+document.addEventListener('keydown', e => {   // Esc or P pauses and resumes on a keyboard
+  if (e.code !== 'Escape' && e.code !== 'KeyP') return;
+  if (paused) { e.preventDefault(); pauseResume(); }
+  else if (pauseCanShow() && resumeCount <= 0) { e.preventDefault(); pauseGo(); }
+});
+function drawPauseUI() {
+  if (paused) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,10,30,0.72)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFD700'; ctx.font = 'bold 40px Arial'; ctx.fillText('PAUSED', W/2, H * 0.3);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 24px Arial'; ctx.fillText(Math.floor(score).toLocaleString(), W/2, H * 0.3 + 40);
+    if (state === STATE.BONUS) { ctx.fillStyle = '#ddd'; ctx.font = '15px Arial'; ctx.fillText('Dog Parade', W/2, H * 0.3 + 66); }
+    const r = pauseResumeRect();
+    ctx.fillStyle = '#5BBF1E'; rrect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
+    ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 2; rrect(r.x, r.y, r.w, r.h, r.h / 2); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 21px Arial'; ctx.fillText('▶  RESUME', W/2, r.y + r.h/2 + 7);
+    const q = pauseQuitRect();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; rrect(q.x, q.y, q.w, q.h, q.h / 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5; rrect(q.x, q.y, q.w, q.h, q.h / 2); ctx.stroke();
+    ctx.fillStyle = '#eee'; ctx.font = 'bold 17px Arial'; ctx.fillText('QUIT TO HOME', W/2, q.y + q.h/2 + 6);
+    ctx.fillStyle = '#bbb'; ctx.font = '13px Arial'; ctx.fillText('Quitting ends this run. Your score still counts.', W/2, q.y + q.h + 26);
+    ctx.restore();
+    return;
+  }
+  if (resumeCount > 0) {   // 3, 2, 1
+    const n = Math.ceil(resumeCount / (RESUME_FRAMES / 3)), f = (resumeCount % (RESUME_FRAMES / 3)) / (RESUME_FRAMES / 3);
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = 0.4 + f * 0.6; ctx.font = 'bold ' + Math.round(64 + (1 - f) * 20) + 'px Arial';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(String(n), W/2, H * 0.42);
+    ctx.fillStyle = '#FFD700'; ctx.fillText(String(n), W/2, H * 0.42);
+    ctx.restore();
+  }
+  if (!pauseCanShow()) return;
+  const b = pauseBtnRect(), s = b.size, cx = b.x + s/2, cy = b.y + s/2;
+  ctx.save();
+  ctx.globalAlpha = 0.72; ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath(); ctx.arc(cx, cy, s/2 + 2, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, s/2 + 2, 0, Math.PI*2); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.fillStyle = '#fff';   // two bars, drawn (an emoji pause sign looks different on every phone)
+  rrect(cx - 8, cy - 9, 6, 18, 2); ctx.fill(); rrect(cx + 2, cy - 9, 6, 18, 2); ctx.fill();
+  ctx.restore();
+}
+
 function drawMuteBtn() {
   const x = 14, y = H - 50, size = 36;
   // Background circle
@@ -5945,7 +6042,7 @@ function drawMuteBtn() {
 function draw() {
   soccerSync();
   ctx.clearRect(0,0,W,H);
-  if (state===STATE.BONUS) { drawBonusRound(); drawMuteBtn(); return; }
+  if (state===STATE.BONUS) { drawBonusRound(); drawPauseUI(); drawMuteBtn(); return; }
   ctx.save();
   if (shakeAmount>0) ctx.translate((Math.random()-0.5)*shakeAmount,(Math.random()-0.5)*shakeAmount);
   const inRealm = realmInView();
@@ -5970,6 +6067,7 @@ function draw() {
   if (state===STATE.MENU) drawMenu();
   if (state===STATE.INTRO) drawIntro();
   if (state===STATE.GAMEOVER) { drawGameOver(); if (modeOpen) drawModePicker(); }
+  drawPauseUI();   // pause button, or the Paused screen
   drawMuteBtn(); // always visible, outside shake transform
 }
 
