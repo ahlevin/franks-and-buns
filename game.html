@@ -3266,29 +3266,26 @@ function drawStageBanner() {
 // --- Secret Realms (switch: FEAT.realms in flags.json). A run can leave the kitchen for a short, timed visit to another world, where
 // every bun pays a big multiplier that grows with each landing in a row. Each realm can happen once a run.
 //  SECRET realms open only if the player finds their hidden passage. It is never announced: just before it arrives there is a small
-//   hint at the right edge (a few dripping characters, or bubbles). Fly into it.
+//   hint at the right edge (a few dripping characters). Fly into it.
 //     The Code Realm         from stage 3 (Kyle’s Korndogs)   a flickering strip of falling green characters, mid-air
-//     Upside-Down Kitchen    from stage 5 (Food Truck Rally)  a shimmering puddle low over the counter; inside, gravity flips
 //  SCORE realms open by themselves the moment the run's score passes a mark.
 //     Bun Galaxy             at 100,000 points                low gravity; the buns are little ringed planets
 //     Cloud Kingdom          at 250,000 points                landing on a cloud bun bounces you extra high
 // Inside a realm a miss or the floor costs no life, it only drops the multiplier back to the start. Realm landings count for streaks but
 // don't fill boxes, so a Dog Parade can't start inside a realm. Points stay inside the server's score check: a realm bun is
-// 100 x realm multiplier x streak bonus, at most 100 x 30 x 3 = 9,000 (the server allows 13,100 a frank).
-// flags.json: "realms": true turns them all on; optional "realmlist": ["code", "upside", "galaxy", "clouds"] limits which are on.
+// 100 x realm multiplier x streak bonus, at most 100 x 25 x 3 = 7,500 (the server allows 13,100 a frank).
+// flags.json: "realms": true turns them all on; optional "realmlist": ["code", "galaxy", "clouds"] limits which are on.
 // Test copies (any *.pages.dev preview, localhost): ?realms=on|off forces the switch. ?realm=test: secret passages come about 4 s in
-// whatever the stage, and the score realms open at 1,000 and 2,500. ?realm=code (or upside, galaxy, clouds): only that realm, about 4 s in.
+// whatever the stage, and the score realms open at 1,000 and 2,500. ?realm=code (or galaxy, clouds): only that realm, about 4 s in.
 const REALMS = {
   code:   { id: 'code', name: 'THE CODE REALM', how: 'secret', fromStage: 3, door: 'air', look: 'code', frames: 720, startMult: 5, step: 5, maxMult: 25,
             ink: '#39FF6A', inkDim: '57,255,106', bg: '#020a04', glyphs: '01FRANKBUNS01<>{}[]/=+*01HOTDOG', intro: 'EVERY BUN x5 AND CLIMBING' },
-  upside: { id: 'upside', name: 'UPSIDE-DOWN KITCHEN', how: 'secret', fromStage: 5, door: 'puddle', look: 'upside', frames: 720, startMult: 5, step: 5, maxMult: 30,
-            ink: '#FFE45C', inkDim: '255,228,92', bg: '#4b2f86', art: 'realm-upside.jpg', flipArt: true, flip: true, intro: 'GRAVITY FLIPPED! TAP TO PUSH DOWN' },
   galaxy: { id: 'galaxy', name: 'BUN GALAXY', how: 'score', at: 100000, look: 'galaxy', frames: 600, startMult: 3, step: 3, maxMult: 15,
             ink: '#6FE8FF', inkDim: '111,232,255', bg: '#0b0a2e', art: 'realm-galaxy.jpg', low: true, opener: 'A WORMHOLE OPENS!', intro: 'LOW GRAVITY · EVERY PLANET x3 AND CLIMBING' },
   clouds: { id: 'clouds', name: 'CLOUD KINGDOM', how: 'score', at: 250000, look: 'clouds', frames: 600, startMult: 3, step: 3, maxMult: 15,
             ink: '#8A3FFC', inkDim: '138,63,252', bg: '#f3b8d8', art: 'realm-clouds.jpg', bouncy: true, opener: 'THE SKY OPENS!', intro: 'CLOUD BUNS BOUNCE YOU HIGHER' },
 };
-const REALM_ORDER = ['code', 'upside', 'galaxy', 'clouds'];
+const REALM_ORDER = ['code', 'galaxy', 'clouds'];
 const REALM_IN = 75, REALM_OUT = 75;   // transition frames in and out
 const REALM_TESTHOST = /\.pages\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const REALM_Q = REALM_TESTHOST ? new URLSearchParams(location.search) : null;
@@ -3314,9 +3311,8 @@ function realmNextSecret() {
   for (const id of REALM_ORDER) { const d = REALMS[id]; if (d.how === 'secret' && realmEnabled(id) && !realmSeen[id] && (REALM_TEST || realmStageNow() >= d.fromStage)) return d; }
   return null;
 }
-function realmFlipped() { return !!(realm && realm.phase === 'stay' && realm.def.flip); }
-function realmGrav() { return !realm || realm.phase !== 'stay' ? 1 : realm.def.flip ? -1 : realm.def.low ? 0.45 : 1; }
-function realmFlap() { return !realm ? FLAP_POWER : realm.def.flip ? -FLAP_POWER : realm.def.low ? FLAP_POWER * 0.62 : FLAP_POWER; }
+function realmGrav() { return !realm || realm.phase !== 'stay' ? 1 : realm.def.low ? 0.45 : 1; }
+function realmFlap() { return !realm ? FLAP_POWER : realm.def.low ? FLAP_POWER * 0.62 : FLAP_POWER; }
 // secret passages and score realms, checked every update while playing in the kitchen
 function realmPassageUpdate() {
   if (!realmsOn() || realm) return;
@@ -3326,8 +3322,7 @@ function realmPassageUpdate() {
   }
   if (passage) {
     passage.x -= scrollSpeed; passage.t++;
-    const hy = passage.def.door === 'puddle' ? 24 : 44, hx = passage.def.door === 'puddle' ? 26 : 18;
-    if (frank.alive && Math.abs(frank.x - passage.x) < hx + frankGrowX() && Math.abs(frank.y - passage.y) < hy) { enterRealm(passage.def, passage.x, passage.y); return; }
+    if (frank.alive && Math.abs(frank.x - passage.x) < 18 + frankGrowX() && Math.abs(frank.y - passage.y) < 44) { enterRealm(passage.def, passage.x, passage.y); return; }
     if (passage.x < -50) { passage = null; realmWait = realmNextWait(); }
     return;
   }
@@ -3339,7 +3334,7 @@ function realmPassageUpdate() {
     return;
   }
   const d = realmNextSecret(); if (!d) return;
-  if (--realmWait <= 0) { realmHint = 80; realmHintDef = d; realmHintY = d.door === 'puddle' ? H * (0.8 + Math.random() * 0.05) : H * (0.2 + Math.random() * 0.4); }
+  if (--realmWait <= 0) { realmHint = 80; realmHintDef = d; realmHintY = H * (0.2 + Math.random() * 0.4); }
 }
 function enterRealm(def, ox, oy) {
   realmSeen[def.id] = true;
@@ -3400,7 +3395,7 @@ function realmLand(bun) {
   const sm = streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1.5 : 1;
   const pts = Math.floor(100 * realm.mult * sm);
   score += pts; realm.total += pts;
-  addFloatingText(bun.x, bun.y + (realm.def.flip ? 52 : -22), '+' + pts.toLocaleString() + ' (x' + realm.mult + (sm > 1 ? ' · streak x' + sm : '') + ')', realm.def.ink, 20);
+  addFloatingText(bun.x, bun.y - 22, '+' + pts.toLocaleString() + ' (x' + realm.mult + (sm > 1 ? ' · streak x' + sm : '') + ')', realm.def.ink, 20);
   addParticles(bun.x, bun.y, realm.def.ink, 14); shakeAmount = 4; sndLand(); sndRealmBlip(realm.chain);
   realm.chain++; realm.mult = Math.min(realm.def.maxMult, realm.def.startMult + realm.chain * realm.def.step);
   frank.vy = realm.def.bouncy ? FLAP_POWER * 1.3 : realmFlap() * 0.7; frank.squash = 0.7; frank.stretch = 1.4;
@@ -3453,7 +3448,6 @@ function drawRealmBG() {
   if (im) {   // the realm's art fills the screen and scrolls slowly, mirrored every other tile so the seams match
     const th = H, tw = im.naturalWidth * th / im.naturalHeight;
     ctx.save();
-    if (d.flipArt) { ctx.translate(0, H); ctx.scale(1, -1); }
     drawKitchenTiles(im, scrollX * 0.3, tw, 0, th, true);
     ctx.restore();
   }
@@ -3476,9 +3470,7 @@ function drawRealmBG() {
 }
 function drawRealmBun(b) {
   const d = realm ? realm.def : REALMS.code, x = b.x, y = b.y + Math.sin(b.bobPhase) * 3, hw = BUN_W / 2, hh = BUN_H / 2;
-  if (d.look === 'upside') {   // the usual bun, hanging upside down
-    ctx.save(); ctx.translate(0, 2 * (y + hh)); ctx.scale(1, -1); drawBun(b); ctx.restore();
-  } else if (d.look === 'galaxy' && realmImg('planet')) {
+  if (d.look === 'galaxy' && realmImg('planet')) {
     const im = realmImg('planet');
     ctx.save(); ctx.translate(x, y + hh); ctx.rotate(Math.sin(b.spin + b.bobPhase * 0.5) * 0.18); ctx.drawImage(im, -39, -26, 78, 52); ctx.restore();
   } else if (d.look === 'clouds') {
@@ -3497,24 +3489,18 @@ function drawRealmBun(b) {
   } else drawBun(b);
   if (!b.scored && realm && realm.phase === 'stay') {   // what this bun pays
     ctx.save(); ctx.font = 'bold 13px "Courier New", monospace'; ctx.textAlign = 'center';
-    const ly = d.flip ? y + hh * 2 + 24 : y - hh - 10;
+    const ly = y - hh - 10;
     ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3; ctx.strokeText('x' + realm.mult, x, ly);
     ctx.fillStyle = '#FFFFFF'; ctx.fillText('x' + realm.mult, x, ly);
     ctx.restore();
   }
-}
-function drawRealmFrank(fn) {   // upside down in the Upside-Down Kitchen
-  if (!realmFlipped()) { fn(); return; }
-  ctx.save(); ctx.translate(0, 2 * frank.y); ctx.scale(1, -1); fn(); ctx.restore();
 }
 function drawPassage() {
   if (!realmsOn()) return;
   ctx.save(); ctx.font = 'bold 13px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (realmHint > 0 && !passage && realmHintDef) {   // the only hint, at the right edge
     const d = realmHintDef, t = 80 - realmHint;
-    if (d.door === 'puddle') {   // a few bubbles rising from the counter
-      for (let i = 0; i < 3; i++) { const yy = H - 40 - ((t * 1.6 + i * 22) % 70); ctx.strokeStyle = `rgba(190,150,255,${0.6 - i * 0.12})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(W - 16 + (i - 1) * 6, yy, 3 + i, 0, Math.PI * 2); ctx.stroke(); }
-    } else {   // a few characters dripping down
+    {   // a few characters dripping down
       for (let i = 0; i < 4; i++) {
         const yy = t * 4 - i * 15; if (yy < 0) continue;
         ctx.fillStyle = `rgba(${d.inkDim},${0.7 - i * 0.15})`;
@@ -3524,13 +3510,7 @@ function drawPassage() {
   }
   if (passage) {
     const p = passage, d = p.def, flick = 0.45 + 0.35 * ((Math.floor(p.t / 3) * 7919) % 10) / 10;
-    if (d.door === 'puddle') {   // a shimmering puddle hovering over the counter
-      ctx.globalAlpha = 0.55 + 0.2 * Math.sin(p.t * 0.15);
-      const g = ctx.createLinearGradient(p.x - 28, 0, p.x + 28, 0); g.addColorStop(0, '#7b4dff'); g.addColorStop(0.5, '#3fe0d0'); g.addColorStop(1, '#ff6ad5');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(p.x, p.y, 28, 8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1;
-      for (let i = 0; i < 2; i++) { const r = ((p.t * 0.6 + i * 14) % 28); ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.28, 0, 0, Math.PI * 2); ctx.stroke(); }
-    } else {
+    {
       const jx = (Math.floor(p.t / 4) % 9 === 0) ? (Math.random() - 0.5) * 8 : 0;
       ctx.globalAlpha = flick;
       ctx.fillStyle = 'rgba(0,12,4,0.75)'; ctx.fillRect(p.x - 13 + jx, p.y - 42, 26, 84);
@@ -4382,11 +4362,11 @@ function update() {
   if (state !== STATE.PLAYING) { if (state === STATE.GAMEOVER) gameOverDelay++; return; }
   if (realmUpdate()) return;   // a Secret Realm transition holds the run still
 
-  frank.vy += GRAVITY * realmGrav(); frank.y += frank.vy;   // realmGrav(): 1 in the kitchen (flipped or lighter in some Secret Realms)
+  frank.vy += GRAVITY * realmGrav(); frank.y += frank.vy;   // realmGrav(): 1 in the kitchen, lighter in Bun Galaxy
   frank.squash += (1-frank.squash)*0.15;
   frank.stretch += (1-frank.stretch)*0.15;
-  if (frank.y < 10) { frank.y=10; if (realmFlipped()) realmFloor(); else frank.vy=0.5; }
-  if (frank.y > H-30) { frank.y=H-30; frank.vy=0; if (realmFlipped()) frank.vy=-0.5; else if (realm) realmFloor(); else loseLife(); }
+  if (frank.y < 10) { frank.y=10; frank.vy=0.5; }
+  if (frank.y > H-30) { frank.y=H-30; frank.vy=0; if (realm) realmFloor(); else loseLife(); }
 
   scrollX += scrollSpeed;
   nextBunDist -= scrollSpeed;
@@ -4408,7 +4388,7 @@ function update() {
     }
     if (!b.scored && !b.missed && frank.alive) {
       const by = b.y + Math.sin(b.bobPhase)*3;
-      if (frank.x>b.x-BUN_W/2-5 && frank.x<b.x+BUN_W/2+5 && frank.y>by-10-frankGrowY() && frank.y<by+BUN_H+5 && (realmFlipped() ? frank.vy<0 : frank.vy>0)) {
+      if (frank.x>b.x-BUN_W/2-5 && frank.x<b.x+BUN_W/2+5 && frank.y>by-10-frankGrowY() && frank.y<by+BUN_H+5 && frank.vy>0) {
         b.scored = true; landFrank(b);
         if (state === STATE.BONUS) break; // landFrank may have cleared buns via startBonusRound
       }
@@ -5975,12 +5955,10 @@ function draw() {
   for (const b of buns) { if (b.realm) drawRealmBun(b); else drawBun(b); }
   if (!realm) { drawForks(); drawGameDogs(); drawChili(); if (state===STATE.PLAYING) drawPassage(); }
   if (state===STATE.PLAYING&&frank.alive) {
-    drawRealmFrank(() => {
     drawSafeGlow();
     drawFrank(frank.x,frank.y,frank.squash,frank.stretch);
     fxSheen(frank.x,frank.y,frank.squash,frank.stretch);
     if (Math.abs(frank.vy)>3) { ctx.globalAlpha=0.25; drawFrank(frank.x,frank.y-frank.vy*1.5,frank.squash*0.9,frank.stretch*0.9); ctx.globalAlpha=1; }
-    });
   }
   drawParticles(); fxDraw(); drawFloatingTexts();
   if (state===STATE.PLAYING && !realm) drawChiliRushOverlay();
