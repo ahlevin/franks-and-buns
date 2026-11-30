@@ -2917,7 +2917,12 @@ function featApply(f) {
 // its store items are live, without an app update: money prices, the Collection deal and its Limited Edition costumes appear.
 let SHOP_OPEN = [];
 let REALM_LIST = null;   // flags.json "realmlist": which Secret Realms are on (null = all of them)
-function shopOpenApply() { SHOP_OPEN.forEach(g => { if (SKIN_GROUPS[g] && SKIN_GROUPS[g].buxOnlyUntil) delete SKIN_GROUPS[g].buxOnlyUntil; }); }
+function shopOpenApply() { SHOP_OPEN.forEach(g => { if (SKIN_GROUPS[g] && SKIN_GROUPS[g].buxOnlyUntil) delete SKIN_GROUPS[g].buxOnlyUntil; });
+  // Premium sets (premium: true, held with PREMIUM_HOLD) go on sale when listed in "shopopen", e.g. "shopopen": ["preciousgems"],
+  // so they can launch (or be pulled again) after their store items are approved, without an app update.
+  for (const g in SKIN_GROUPS) { const G = SKIN_GROUPS[g]; if (!G.premium) continue;
+    if (G.heldFrom === undefined) G.heldFrom = G.from;
+    G.from = SHOP_OPEN.includes(g) ? 0 : G.heldFrom; } }
 function featForce() {
   if (!SHOP_TESTHOST) return;
   const q = new URLSearchParams(location.search);
