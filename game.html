@@ -1979,7 +1979,9 @@ function resize() {
   let w = Math.min(window.innerWidth, maxW);
   let h = Math.min(window.innerHeight, maxH);
   // App on a big screen (iPad, iPhone Duo open): keep the same 420x740 game, drawn larger to fill the height
-  const C = window.Capacitor, inApp = !!(C && C.isNativePlatform && C.isNativePlatform());
+  // test copies only (pages.dev previews, localhost): ?applayout=on shows the app's layout in a phone's browser
+  const testApp = /(\.pages\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) && /[?&]applayout=on\b/.test(location.search);
+  const C = window.Capacitor, inApp = testApp || !!(C && C.isNativePlatform && C.isNativePlatform());
   let scale = 1;
   APP_PHONE = false;
   if (inApp) {
