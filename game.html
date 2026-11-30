@@ -70,6 +70,10 @@ try { if (location.hostname === 'www.franksandbuns.com' && !localStorage.length)
     padding: 6px 12px;
     flex-shrink: 0;
   }
+  /* app on a phone: the game fills the screen down to the bottom edge; the footer floats over the start screen only */
+  body.fb-app canvas { margin-top: auto; }
+  body.fb-app #game-footer { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  #fb-safe-probe { position: fixed; left: 0; bottom: 0; width: 1px; height: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none; }
   #game-footer p {
     font-family: Arial, sans-serif;
     font-size: 10px;
@@ -275,6 +279,7 @@ try { if (location.hostname === 'www.franksandbuns.com' && !localStorage.length)
 <p>Play free with no download required at franksandbuns.com. Works on iPhone, Android, and desktop browsers.</p>
 <p>Learn more on our <a href="/">home page</a> or read the <a href="about.html">about page</a> for tips and character descriptions.</p>
 </div>
+<div id="fb-safe-probe"></div>
 <div id="game-footer">
   <p>Tap to launch your frank into buns &bull; Dodge the chef's fork &bull; Beat your best score<br>
   Free arcade game &bull; <a href="/">franksandbuns.com</a> &bull; <a href="about.html">How to play</a> &bull; <a href="privacy.html">Privacy</a> &bull; <a href="#" onclick="return fbPrivacyChoices()">Privacy choices</a> &bull; <a href="#" onclick="return fbShowCredits()">Credits</a> &bull; Follow us <a class="fb-soc ig" href="https://www.instagram.com/franksandbunsgame/" target="_blank" rel="noopener" aria-label="Franks &amp; Buns on Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.3" fill="currentColor"/></svg></a><a class="fb-soc fb" href="https://www.facebook.com/profile.php?id=61596439395625" target="_blank" rel="noopener" aria-label="Franks &amp; Buns on Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg></a><a class="fb-soc tt" href="https://www.tiktok.com/@franksandbuns" target="_blank" rel="noopener" aria-label="Franks &amp; Buns on TikTok" title="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg></a><br>&copy; 2026 SLAE Labs LLC. All rights reserved.</p>
@@ -1948,6 +1953,25 @@ const imgs = {};
   }
 });
 
+// --- Bottom button row (sound, music, pause; How to play and Credits on the start screen) ---
+// On the website it sits 50px above the bottom of the game. In the app on a phone it sits as low as it can on every phone:
+// just above the bottom edge of the screen and the home bar (iPhone safe area), or just above the footer on the start screen.
+let APP_PHONE = false, ROW_Y = null, VIS_BOTTOM = null, WARN_TOP = null;   // VIS_BOTTOM: lowest usable line of the game (app), WARN_TOP: top of the Game Over warning box
+function fbSafeBottom() { const el = document.getElementById('fb-safe-probe'); return el ? el.offsetHeight : 0; }
+function fbFooterShown() { return APP_PHONE && state === STATE.MENU; }
+function fbRowCalc() {
+  VIS_BOTTOM = H;
+  if (!APP_PHONE) { ROW_Y = H - 50; return; }
+  const r = canvas.getBoundingClientRect(); if (!r.height) { ROW_Y = H - 50; return; }
+  let bottom = Math.min(r.bottom, window.innerHeight - fbSafeBottom());
+  VIS_BOTTOM = Math.min(H, (bottom - r.top) * (H / r.height));
+  const gf = document.getElementById('game-footer');
+  if (fbFooterShown() && gf) bottom = Math.min(bottom, gf.getBoundingClientRect().top);
+  let y = (bottom - r.top) * (H / r.height) - 36 - 6;
+  if (state === STATE.GAMEOVER && WARN_TOP !== null) y = Math.min(y, WARN_TOP - 36 - 6);   // Game Over: the warning sits at the very bottom, the buttons just above it
+  ROW_Y = Math.max(H * 0.6, Math.min(H - 42, Math.round(y)));
+}
+function fbRowY() { if (ROW_Y === null) fbRowCalc(); return ROW_Y; }
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   const maxW = 420, maxH = 740;
@@ -1956,12 +1980,20 @@ function resize() {
   // App on a big screen (iPad, iPhone Duo open): keep the same 420x740 game, drawn larger to fill the height
   const C = window.Capacitor, inApp = !!(C && C.isNativePlatform && C.isNativePlatform());
   let scale = 1;
+  APP_PHONE = false;
   if (inApp) {
     const chrome = ['game-header', 'game-footer'].reduce((t, id) => { const el = document.getElementById(id); return t + (el ? el.offsetHeight : 0); }, 0);
     const availH = window.innerHeight - chrome, availW = window.innerWidth;
     if (availW >= 600 && availH >= 600) { w = maxW; h = maxH; scale = Math.min(availH / maxH, availW / maxW); }
     document.body.classList.toggle('fb-wide', scale > 1 && availW > w * scale + 8);   // iPad / open Duo only; phones keep the plain dark edge
     ['game-header', 'game-footer'].forEach(id => { const el = document.getElementById(id); if (el) el.style.maxWidth = Math.round(w * scale) + 'px'; });
+    if (scale === 1) {   // phone: the game runs from under the header to the bottom of the screen (still at most 740 tall, so play is the same)
+      APP_PHONE = true;
+      const gh = document.getElementById('game-header');
+      const top = (parseFloat(getComputedStyle(document.body).paddingTop) || 0) + (gh ? gh.offsetHeight : 0);
+      h = Math.max(320, Math.min(window.innerHeight - top, maxH));
+    }
+    document.body.classList.toggle('fb-app', APP_PHONE);
   }
   canvas.style.width = (w * scale) + 'px';
   canvas.style.height = (h * scale) + 'px';
@@ -1971,7 +2003,9 @@ function resize() {
   return { w, h };
 }
 let { w: W, h: H } = resize();
-window.addEventListener('resize', () => { ({ w: W, h: H } = resize()); });
+window.addEventListener('resize', () => { ({ w: W, h: H } = resize()); ROW_Y = null; });
+// iOS reports the safe areas a moment after launch: size the game again once they have settled
+[300, 1000, 2500].forEach(t => setTimeout(() => { if (APP_PHONE) { ({ w: W, h: H } = resize()); ROW_Y = null; } }, t));
 
 // --- Audio ---
 let audioCtx = null;
@@ -4084,7 +4118,7 @@ let scoresOpen = false;
 const SCORES_BTN = { w: 156, h: 40 };   // MY SCORES and MY PACKS sit side by side
 // In the apps the sound buttons sit 40px higher (sync-ios.sh), so the start-screen buttons move up to clear them
 const FB_IN_APP = location.protocol === 'capacitor:' || (location.hostname === 'localhost' && !location.port);
-function sideBtnY() { return Math.min(H * 0.865 - SCORES_BTN.h / 2, H - (FB_IN_APP ? 90 : 50) - 14 - SCORES_BTN.h); }
+function sideBtnY() { return Math.min(H * 0.865 - SCORES_BTN.h / 2, fbRowY() - 14 - SCORES_BTN.h); }
 function sideBtnW() { return Math.min(SCORES_BTN.w, (W - 30) / 2); }
 function scoresBtnRect() { const w = sideBtnW(); return { x: W / 2 - w - 5, y: sideBtnY(), w: w, h: SCORES_BTN.h }; }
 function packsBtnRect() { const w = sideBtnW(); return { x: W / 2 + 5, y: sideBtnY(), w: w, h: SCORES_BTN.h }; }
@@ -4112,14 +4146,14 @@ function isCreditsTap(clientX, clientY) {
   if (!creditsBtnVisible()) return false;
   const rect = canvas.getBoundingClientRect();
   const cx = (clientX - rect.left) * (W / rect.width), cy = (clientY - rect.top) * (H / rect.height);
-  const btnY = H - 48;
+  const btnY = fbRowY() + 2;
   return cx > W - 14 - CREDITS_BTN.w - 6 && cx < W - 8 &&
          cy > btnY - 8 && cy < btnY + MUTE_BTN.size + 8;
 }
 function isMusicTap(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
   const cx = (clientX - rect.left) * (W / rect.width), cy = (clientY - rect.top) * (H / rect.height);
-  const btnY = H - 48;
+  const btnY = fbRowY() + 2;
   return cx > 56 && cx < 56 + MUTE_BTN.size + 10 &&
          cy > btnY - 10 && cy < btnY + MUTE_BTN.size + 10;
 }
@@ -4129,7 +4163,7 @@ function isMuteTap(clientX, clientY) {
   const scaleY = H / rect.height;
   const cx = (clientX - rect.left) * scaleX;
   const cy = (clientY - rect.top)  * scaleY;
-  const btnY = H - 48;
+  const btnY = fbRowY() + 2;
   return cx > 10 && cx < 10 + MUTE_BTN.size + 10 &&
          cy > btnY - 10 && cy < btnY + MUTE_BTN.size + 10;
 }
@@ -5020,7 +5054,7 @@ function drawMenu() {
 // --- How to play: a short video (how-to-play.mp4, bundled in the apps too), opened from a button on the start screen.
 // The button glows for a player's first 3 games; it never gets in the way of TAP TO START.
 let muteRowY = null;   // top of the sound buttons row (set where they're drawn; the apps move that row up)
-function howtoBtnRect() { const w = Math.min(120, W - 230), h = 28, y = (muteRowY === null ? H - 50 : muteRowY) + (36 - h) / 2; return { x: W / 2 - w / 2, y: y, w: w, h: h }; }   // centered between the sound buttons and Credits
+function howtoBtnRect() { const w = Math.min(120, W - 230), h = 28, y = fbRowY() + (36 - h) / 2; return { x: W / 2 - w / 2, y: y, w: w, h: h }; }   // centered between the sound buttons and Credits
 function howtoNew() { return (parseInt(safeGet('fb_games') || '0', 10) || 0) < 3 && !safeGet('fb_howto_seen'); }
 function drawHowtoBtn() {
   if (scoresOpen) return;
@@ -5792,7 +5826,8 @@ function drawGameOver() {
   if (warnLine) warnLines.push(warnLine);
   const warnLH=12, warnPad=4;
   const warnBoxH=warnLines.length*warnLH+warnPad*2;
-  const warnBoxY=H-warnBoxH-6;
+  const warnBoxY=(APP_PHONE && VIS_BOTTOM !== null ? Math.min(H, VIS_BOTTOM) : H)-warnBoxH-6;
+  WARN_TOP=warnBoxY;
   ctx.fillStyle='rgba(0,0,0,0.5)';
   ctx.fillRect(8, warnBoxY, W-16, warnBoxH);
   ctx.fillStyle='#FFD700';
@@ -5923,7 +5958,7 @@ let paused = false, resumeCount = 0;
 const RESUME_FRAMES = 90;   // 3-2-1 before play picks up again (1.5 s)
 function pauseOn() { return !!FEAT.pause; }
 function pauseCanShow() { return pauseOn() && (state === STATE.PLAYING || state === STATE.BONUS) && frank.alive; }
-function pauseBtnRect() { const y = muteRowY === null ? H - 50 : muteRowY; return { x: 14 + 92, y: y, size: 36 }; }   // just right of the music button
+function pauseBtnRect() { const y = fbRowY(); return { x: 14 + 92, y: y, size: 36 }; }   // just right of the music button
 function pauseResumeRect() { const w = Math.min(240, W - 60); return { x: W/2 - w/2, y: H * 0.46, w: w, h: 52 }; }
 function pauseQuitRect() { const w = Math.min(200, W - 80); return { x: W/2 - w/2, y: H * 0.46 + 70, w: w, h: 44 }; }
 function pauseGo() {
@@ -6005,7 +6040,7 @@ function drawPauseUI() {
 }
 
 function drawMuteBtn() {
-  const x = 14, y = H - 50, size = 36;
+  const x = 14, y = fbRowY(), size = 36;
   // Background circle
   ctx.save();
   ctx.globalAlpha = 0.72;
@@ -6086,6 +6121,7 @@ function loop(ts) {
   let steps = 0;
   while (_acc >= _STEP_MS - 0.5 && steps < 4) { update(); _acc -= _STEP_MS; steps++; }
   if (steps === 4) _acc = 0;
+  fbRowCalc();
   draw();
   musicTick();   // schedules music a little ahead, so frame hiccups don't cut it
   const gh = document.getElementById('game-header');
@@ -6093,7 +6129,7 @@ function loop(ts) {
   if (gh && gf) {
     const showUI = (state === STATE.MENU || state === STATE.GAMEOVER || state === STATE.BONUS);
     gh.style.visibility = showUI ? 'visible' : 'hidden';
-    gf.style.visibility = showUI ? 'visible' : 'hidden';
+    gf.style.visibility = (APP_PHONE ? fbFooterShown() : showUI) ? 'visible' : 'hidden';   // app: the footer floats over the game, so only on the start screen
   }
   requestAnimationFrame(loop);
 }
