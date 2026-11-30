@@ -11,9 +11,10 @@
 :root {
   --bg: #faf7f2; --card: #ffffff; --ink: #2a1a0a; --muted: #7a6a58; --line: #eadfce;
   --a: #e85d04; --a-soft: #f8c9a3; --b: #2b7a78; --c: #6c63c7; --good: #2e7d32; --warn: #b26a00;
+  --on-a: #ffffff; --on-a-soft: #5a2a06;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --bg: #17110b; --card: #221910; --ink: #f3e3c3; --muted: #b39d82; --line: #3a2c1c; --a: #ff8a3d; --a-soft: #7a3d12; --b: #4fb3ae; --c: #9d96ff; --good: #7ccf80; --warn: #f0b35a; }
+  :root:not([data-theme="light"]) { --bg: #17110b; --card: #221910; --ink: #f3e3c3; --muted: #b39d82; --line: #3a2c1c; --a: #ff8a3d; --a-soft: #7a3d12; --b: #4fb3ae; --c: #9d96ff; --good: #7ccf80; --warn: #f0b35a; --on-a: #2a1405; --on-a-soft: #ffe2c8; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
@@ -42,10 +43,14 @@ th { color: var(--muted); font-weight: 600; }
 .bars .track { height: 14px; background: var(--line); border-radius: 4px; overflow: hidden; }
 .bars .fill { height: 100%; background: var(--a); border-radius: 4px; }
 .bars .num { text-align: right; font-variant-numeric: tabular-nums; }
-.cols { display: flex; align-items: stretch; gap: 2px; height: 150px; padding-top: 6px; }
-.cols .c { flex: 1; display: flex; flex-direction: column-reverse; min-width: 3px; height: 100%; }
+.cols { display: flex; align-items: stretch; gap: 2px; height: 190px; padding-top: 6px; }
+.cols .c { flex: 1; display: flex; flex-direction: column-reverse; min-width: 22px; height: 100%; }
+.cols .c span { display: flex; align-items: center; justify-content: center; overflow: hidden; font: 600 10px/1 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.cols .new { color: var(--on-a); }
+.cols .ret { color: var(--on-a-soft); }
+.cols-scroll { overflow-x: auto; }
+.cols-scroll .cols, .cols-scroll .axis { min-width: calc(var(--n) * 24px); }
 .cols .one { background: var(--a); }
-.cols .c span { display: block; }
 .cols .new { background: var(--a); }
 .cols .ret { background: var(--a-soft); }
 .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 4px; }
@@ -120,9 +125,14 @@ th { color: var(--muted); font-weight: 600; }
 
     // players per day
     var maxP = Math.max.apply(null, dayList.map(function (x) { return byDay[x].players; }).concat([1]));
-    h += '<div class="card wide"><h2>Players per day</h2><p class="sub">Devices that played at least one game that day. Darker = playing for the first time.</p><div class="cols">' +
-      dayList.map(function (x) { var b = byDay[x]; return '<div class="c" title="' + short(x) + ': ' + b.players + ' players (' + b.nw + ' new), ' + b.games + ' games · iPhone ' + b.ios + ', Android ' + b.android + ', web ' + b.web + '"><span class="new" style="height:' + (100 * b.nw / maxP) + '%"></span><span class="ret" style="height:' + (100 * (b.players - b.nw) / maxP) + '%"></span></div>'; }).join('') +
-      '</div><div class="axis"><span>' + short(dayList[0]) + '</span><span>max ' + maxP + '</span><span>' + short(dayList[dayList.length - 1]) + '</span></div>' +
+    h += '<div class="card wide"><h2>Players per day</h2><p class="sub">Devices that played at least one game that day. Darker = playing for the first time. Numbers on each bar are new and returning players.</p><div class="cols-scroll" style="--n:' + dayList.length + '"><div class="cols">' +
+      dayList.map(function (x) {
+        var b = byDay[x], ret = b.players - b.nw;
+        // each non-empty segment gets 13px so its number fits, plus its share of the rest
+        function seg(cls, n) { return n > 0 ? '<span class="' + cls + '" style="height:calc(13px + (100% - 26px) * ' + (n / maxP) + ')">' + n + '</span>' : ''; }
+        return '<div class="c" title="' + short(x) + ': ' + b.players + ' players (' + b.nw + ' new, ' + ret + ' returning), ' + b.games + ' games · iPhone ' + b.ios + ', Android ' + b.android + ', web ' + b.web + '">' + seg('new', b.nw) + seg('ret', ret) + '</div>';
+      }).join('') +
+      '</div><div class="axis"><span>' + short(dayList[0]) + '</span><span>max ' + maxP + '</span><span>' + short(dayList[dayList.length - 1]) + '</span></div></div>' +
       '<div class="legend"><span><i style="background:var(--a)"></i>New</span><span><i style="background:var(--a-soft)"></i>Returning</span></div>';
     var plat = { ios: 0, android: 0, web: 0 }, platNew = { ios: 0, android: 0, web: 0 };
     d.daily.forEach(function (r) { plat[r.plat] += r.players; platNew[r.plat] += r.new_players; });
