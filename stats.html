@@ -30,7 +30,7 @@ h2 { margin: 0 0 4px; font-size: 16px; }
 .tile .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .tile .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tile .n { color: var(--muted); font-size: 12px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
 .wide { grid-column: 1 / -1; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -44,7 +44,8 @@ th { color: var(--muted); font-weight: 600; }
 .bars .fill { height: 100%; background: var(--a); border-radius: 4px; }
 .bars .num { text-align: right; font-variant-numeric: tabular-nums; }
 .cols { display: flex; align-items: stretch; gap: 2px; height: 190px; padding-top: 6px; }
-.cols .c { flex: 1; display: flex; flex-direction: column-reverse; min-width: 22px; height: 100%; }
+.cols .c { flex: 1; display: flex; flex-direction: column-reverse; min-width: 3px; height: 100%; }
+.cols-scroll .cols .c { min-width: 22px; }
 .cols .c span { display: flex; align-items: center; justify-content: center; overflow: hidden; font: 600 10px/1 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; }
 .cols .new { color: var(--on-a); }
 .cols .ret { color: var(--on-a-soft); }
@@ -201,6 +202,8 @@ th { color: var(--muted); font-weight: 600; }
     if (d.older.length) h += '<div class="card"><h2>Older days</h2><p class="sub">Daily totals kept after the detailed rows were deleted (90 days).</p><p>' + num(sum(d.older, 'games')) + ' games, ' + num(sum(d.older, 'new_players')) + ' new players.</p></div>';
     h += '</div>';
     out.innerHTML = h;
+    // on narrow screens the players chart scrolls sideways: start at the newest days
+    var cs = out.querySelector(".cols-scroll"); if (cs) cs.scrollLeft = cs.scrollWidth;
   }
 })();
 </script>
