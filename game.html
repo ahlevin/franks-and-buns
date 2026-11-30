@@ -1956,6 +1956,7 @@ const imgs = {};
 // --- Bottom button row (sound, music, pause; How to play and Credits on the start screen) ---
 // On the website it sits 50px above the bottom of the game. In the app on a phone it sits as low as it can on every phone:
 // just above the bottom edge of the screen and the home bar (iPhone safe area), or just above the footer on the start screen.
+const APP_MAX_H = 900;   // tallest game height on phones in the app (the website stays at most 740)
 let APP_PHONE = false, ROW_Y = null, VIS_BOTTOM = null, WARN_TOP = null;   // VIS_BOTTOM: lowest usable line of the game (app), WARN_TOP: top of the Game Over warning box
 function fbSafeBottom() { const el = document.getElementById('fb-safe-probe'); return el ? el.offsetHeight : 0; }
 function fbFooterShown() { return APP_PHONE && state === STATE.MENU; }
@@ -1985,14 +1986,19 @@ function resize() {
     const chrome = ['game-header', 'game-footer'].reduce((t, id) => { const el = document.getElementById(id); return t + (el ? el.offsetHeight : 0); }, 0);
     const availH = window.innerHeight - chrome, availW = window.innerWidth;
     if (availW >= 600 && availH >= 600) { w = maxW; h = maxH; scale = Math.min(availH / maxH, availW / maxW); }
-    document.body.classList.toggle('fb-wide', scale > 1 && availW > w * scale + 8);   // iPad / open Duo only; phones keep the plain dark edge
-    ['game-header', 'game-footer'].forEach(id => { const el = document.getElementById(id); if (el) el.style.maxWidth = Math.round(w * scale) + 'px'; });
-    if (scale === 1) {   // phone: the game runs from under the header to the bottom of the screen (still at most 740 tall, so play is the same)
+    if (scale === 1) {   // phone: the game runs from under the header to the bottom of the screen
       APP_PHONE = true;
       const gh = document.getElementById('game-header');
-      const top = (parseFloat(getComputedStyle(document.body).paddingTop) || 0) + (gh ? gh.offsetHeight : 0);
-      h = Math.max(320, Math.min(window.innerHeight - top, maxH));
+      // where the game starts: just under the header (measured, since both html and body carry the safe-area padding)
+      const top = gh ? gh.getBoundingClientRect().bottom : (parseFloat(getComputedStyle(document.body).paddingTop) || 0);
+      const roomH = window.innerHeight - top;
+      // Phones wider than 420 (Pro Max / Plus) draw the game a little larger to fill the width, and on tall phones the
+      // kitchen grows taller (up to APP_MAX_H) so the game always reaches from the header to the bottom edge: no empty band.
+      if (availW > maxW) { w = maxW; scale = availW / maxW; }
+      h = Math.max(320, Math.min(Math.floor(roomH / scale), APP_MAX_H));
     }
+    document.body.classList.toggle('fb-wide', !APP_PHONE && scale > 1 && availW > w * scale + 8);   // iPad / open Duo only; phones keep the plain dark edge
+    ['game-header', 'game-footer'].forEach(id => { const el = document.getElementById(id); if (el) el.style.maxWidth = Math.round(w * scale) + 'px'; });
     document.body.classList.toggle('fb-app', APP_PHONE);
   }
   canvas.style.width = (w * scale) + 'px';
@@ -5009,8 +5015,9 @@ function drawTapPill(label, cy) {
 }
 function drawMenu() {
   if (artReady('start')) {
-    const si = bgArt.start, sh = si.naturalHeight * W / si.naturalWidth;
-    ctx.drawImage(si, 0, H - sh, W, sh);
+    // cover the whole game (taller app phones can be taller than the 9:16 art): fill the width, or the height when that is larger
+    const si = bgArt.start, sc = Math.max(W / si.naturalWidth, H / si.naturalHeight), sw = si.naturalWidth * sc, sh = si.naturalHeight * sc;
+    ctx.drawImage(si, (W - sw) / 2, H - sh, sw, sh);
     // Let the kitchen's start art show: only a light veil, a bit darker behind the title and the text lines
     const veil = ctx.createLinearGradient(0, 0, 0, H);
     veil.addColorStop(0, 'rgba(20,10,30,0.25)'); veil.addColorStop(0.18, 'rgba(20,10,30,0.42)');
