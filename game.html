@@ -1324,7 +1324,7 @@ const SKIN_GROUPS = { earn: { name: 'Free & Earned', how: 'earn' }, holiday: { n
   magicalmishaps: { name: 'Magical Mishaps', how: 'shop', from: dropAt(2027, 10, 26) },   // Halloween week
   allaboard: { name: 'All Aboard', how: 'shop', from: dropAt(2027, 11, 30) },   // holiday travel
   // Premium Collection: own prices per costume (SKINS price), $16.99 for all four, purchase only (never BunBux), shine effects.
-  // Held until Alan approves it: PREMIUM_HOLD keeps it hidden (vault and ?dropdate=2099-01-02 on test sites show it). Set a real dropAt() to launch.
+  // Held until Alan approves it: PREMIUM_HOLD keeps it hidden (vault and ?dropdate=2099-01-02 on test sites show it). To launch, list it in flags.json "shopopen" (store items exist since Nov 30, 2026).
   preciousgems: { name: 'Precious Metals & Gems', how: 'shop', premium: true, colPrice: '$16.99', from: PREMIUM_HOLD,
     intro: 'Some franks were born to grill. These were born to shine. Meet four exceptionally well-dressed dogs ready to bring a little extra sparkle to the bun.' },
   // Ultra Exclusives: two one-of-a-kind costumes, sold separately (no Collection price), held the same way
@@ -1660,6 +1660,11 @@ const shopStore = { started: null, products: {}, uid: null };
 // The website's products are Stripe prices (sold through RevenueCat's "web_shop" offering, one package per product
 // id below). The apps see website purchases under these Stripe ids, so they are listed here for every platform.
 const SHOP_STRIPE = {
+  // Premium (on sale only once listed in flags.json "shopopen"; created Nov 30, 2026)
+  skin_sterlingsilver: ['price_1UhdD86LJdPzXq2brrwuh8AQ', 'prod_Vj5NZpEgbn3mXB'], skin_goldstandard: ['price_1UhdDU6LJdPzXq2b2bnM0N1R', 'prod_Vj5OfKjq9JO1if'],
+  skin_platinumprestige: ['price_1UhdDa6LJdPzXq2biGfOR7t3', 'prod_Vj5OyBCSgq6oCl'], skin_diamonddog: ['price_1UhdDw6LJdPzXq2bdLb4FNbT', 'prod_Vj5OaQwA30YJ1l'],
+  col_preciousgems: ['price_1UhdE26LJdPzXq2bRn5o1pxu', 'prod_Vj5OvuRryYMR5i'],
+  skin_crownjewel: ['price_1UhdE86LJdPzXq2bzlmeg5CV', 'prod_Vj5ONbqJnY7aic'], skin_frankfather: ['price_1UhdEE6LJdPzXq2boIbwqcKg', 'prod_Vj5Pyk7wI6hBC1'],
   skin_midnight: ['price_1Ue2E16LJdPzXq2boGxQDR5Y', 'prod_VfMxza34j6Fv4r'], skin_cupid: ['price_1Ue2GI6LJdPzXq2bq1Y1zFzw', 'prod_VfMzaPcUN5fyW7'],
   skin_lucky: ['price_1Ue2I56LJdPzXq2bBcH6kv0l', 'prod_VfN2iXMLVlKO91'], skin_easter: ['price_1Ue2IU6LJdPzXq2bT9zJc7d1', 'prod_VfN2RDnZgaV2UX'],
   skin_yankee: ['price_1Ue2Io6LJdPzXq2bcebiWzhz', 'prod_VfN2736K48jqbF'], skin_frankula: ['price_1Ue2J96LJdPzXq2bvEydEdVp', 'prod_VfN33sNThhtJlS'],
