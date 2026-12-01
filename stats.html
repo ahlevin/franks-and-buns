@@ -117,11 +117,16 @@ th { color: var(--muted); font-weight: 600; }
     var dlIn = d.store.filter(function (r) { return r.day >= d.since; });
     var dlIos = sum(dlIn.filter(function (r) { return r.store === 'ios'; }), 'n'), dlAnd = sum(dlIn.filter(function (r) { return r.store === 'android'; }), 'n');
     var dlAll = sum(d.store, 'n');
+    // store numbers are copied in from the stores, so show how far each one goes (zero days are saved too)
+    var dlLast = { ios: '', android: '' }; d.store.forEach(function (r) { if (r.day > dlLast[r.store]) dlLast[r.store] = r.day; });
+    var dlThru = function (st) { return dlLast[st] ? short(dlLast[st]) : 'none yet'; };
+    var dlStale = ['ios', 'android'].some(function (st) { return !dlLast[st] || dlLast[st] < addDays(d.today, -3); });
+    var dlNote = 'Store numbers through: iPhone ' + dlThru('ios') + ' · Android ' + dlThru('android') + (dlStale ? ' (needs a refresh)' : '');
     var h = '<div class="tiles">' +
       tile('New players', num(newP), 'first game ever on a device') +
       tile('Players per day', (playerDays / dayList.length).toFixed(1), num(playerDays) + ' player-days in all') +
       tile('Games played', num(games), (playerDays ? (games / playerDays).toFixed(1) : '0') + ' games per player a day') +
-      tile('App downloads', num(dlIos + dlAnd), 'iPhone ' + num(dlIos) + ' · Android ' + num(dlAnd) + (dlAll ? ' · ' + num(dlAll) + ' all time' : '')) +
+      tile('App downloads', num(dlIos + dlAnd), 'iPhone ' + num(dlIos) + ' · Android ' + num(dlAnd) + (dlAll ? ' · ' + num(dlAll) + ' all time' : '') + '<br><span' + (dlStale ? ' style="color:#c0392b"' : '') + '>' + dlNote + '</span>') +
       '</div><div class="grid">';
 
     // players per day
@@ -195,8 +200,8 @@ th { color: var(--muted); font-weight: 600; }
 
     // downloads
     var dl = {}; d.store.forEach(function (r) { (dl[r.day] = dl[r.day] || { ios: 0, android: 0 })[r.store] = r.n; });
-    var dlDays = Object.keys(dl).sort().reverse();
-    h += '<div class="card"><h2>App downloads</h2><p class="sub">First-time downloads from App Store Connect and Play Console (copied in from the stores, all time).</p>' +
+    var dlDays = Object.keys(dl).filter(function (x) { return dl[x].ios || dl[x].android; }).sort().reverse();
+    h += '<div class="card"><h2>App downloads</h2><p class="sub">First-time downloads from App Store Connect and Play Console (copied in from the stores, all time). Days with none are left out. ' + dlNote + '.</p>' +
       (dlDays.length ? '<div class="scroll" style="max-height:320px;overflow-y:auto"><table><tr><th>Day</th><th>iPhone</th><th>Android</th></tr>' + dlDays.map(function (x) { return '<tr><td>' + short(x) + '</td><td>' + dl[x].ios + '</td><td>' + dl[x].android + '</td></tr>'; }).join('') + '</table></div>' : '<p class="muted">No store numbers entered yet.</p>') + '</div>';
 
     if (d.older.length) h += '<div class="card"><h2>Older days</h2><p class="sub">Daily totals kept after the detailed rows were deleted (90 days).</p><p>' + num(sum(d.older, 'games')) + ' games, ' + num(sum(d.older, 'new_players')) + ' new players.</p></div>';
