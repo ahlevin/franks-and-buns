@@ -40,6 +40,11 @@
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
 
+/shop-ids.json
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
+
 /stats
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store

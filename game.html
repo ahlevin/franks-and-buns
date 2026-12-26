@@ -1631,7 +1631,8 @@ function skinUnlocked(s) {
 // Each Collection is sold as exactly the costumes listed here (never "every future Dog costume").
 // Prices: $0.99 per costume; $3.99 per Collection, $2.99 launch offer through Jan 15, 2027 (Pacific); all three $7.99.
 const SHOP_LAUNCH_END = Date.UTC(2027, 0, 16, 8);   // midnight at the end of Jan 15 in California
-const SHOP_COLS = Object.keys(SKIN_GROUPS).filter(g => SKIN_GROUPS[g].how === 'shop' && groupOpen(g));   // Collections on sale (dropped ones join on their date)
+// Collections on sale right now. Worked out each time it's needed: drop dates pass while the game is open, and premium sets open when flags.json arrives.
+function shopCols() { return Object.keys(SKIN_GROUPS).filter(g => SKIN_GROUPS[g].how === 'shop' && groupOpen(g)); }
 const SHOP_LAUNCH3 = ['holiday', 'dogs', 'cats'];   // the fixed "3 Launch Collections" bundle ($7.99): always exactly these three
 function shopNow() { const d = new URLSearchParams(location.search).get('shopdate'); return SHOP_TEST && d === 'after' ? SHOP_LAUNCH_END + 1 : Date.now(); }
 function shopLaunch() { return shopNow() < SHOP_LAUNCH_END; }
@@ -1642,7 +1643,7 @@ function shopProducts() {
   // in the apps the price comes from the store (the player's own currency); the crossed-out price only in dollars
   const real = (pid, usd) => SHOP_STORE && !VAULT ? (st[pid] ? packsEsc(st[pid].priceString || '') : '') : usd;   // store text: escaped before it goes into the page
   const usdStore = pid => !SHOP_STORE || (st[pid] && st[pid].currencyCode === 'USD');
-  SHOP_COLS.forEach(g => {
+  shopCols().forEach(g => {
     if (groupBuxOnly(g)) { shopColSkins(g).forEach(id => { out['skin_' + id] = { kind: 'skin', name: skinById(id).name, skins: [id], price: '', bux: true }; }); return; }   // no money price, no Collection deal
     shopColSkins(g).forEach(id => { out['skin_' + id] = { kind: 'skin', name: skinById(id).name, skins: [id], price: real('skin_' + id, skinById(id).price || '$0.99') }; });
     const cid = 'col_' + g, G = SKIN_GROUPS[g];
@@ -1658,7 +1659,9 @@ function shopProducts() {
 // --- the store, in the apps (RevenueCat). Product ids are the same in App Store Connect and Google Play. ---
 const shopStore = { started: null, products: {}, uid: null };
 // The website's products are Stripe prices (sold through RevenueCat's "web_shop" offering, one package per product
-// id below). The apps see website purchases under these Stripe ids, so they are listed here for every platform.
+// id below). The apps see website purchases under these Stripe ids, so every platform needs them.
+// NEW DROPS: add their ids to shop-ids.json, not here. The website and the apps (1.17 on) read that file, so website purchases
+// unlock in the apps without an app update. This list is the fallback for when the file can't be loaded.
 const SHOP_STRIPE = {
   // Premium (on sale only once listed in flags.json "shopopen"; created Nov 30, 2026)
   skin_sterlingsilver: ['price_1UhdD86LJdPzXq2brrwuh8AQ', 'prod_Vj5NZpEgbn3mXB'], skin_goldstandard: ['price_1UhdDU6LJdPzXq2b2bnM0N1R', 'prod_Vj5OfKjq9JO1if'],
@@ -1733,8 +1736,40 @@ const SHOP_STRIPE = {
   skin_luckybug: ['price_1UlxfJ6LJdPzXq2bhuTB5tsr', 'prod_VnYmYyZ1ygNm5O'], skin_socialbutterfly: ['price_1UlxfO6LJdPzXq2be13NuE1v', 'prod_VnYmulS9A0l9Kq'],
   skin_glowgetter: ['price_1UlxfT6LJdPzXq2bDUceqon9', 'prod_VnYn9yr2rLd4Rj'], col_buggedout: ['price_1UlxfY6LJdPzXq2bbwrCRwqg', 'prod_VnYnpe9mMRKI0r']
 };
+// shop-ids.json on franksandbuns.com: { "skin_<id>" or "col_<group>": ["price_...", "prod_..."], ... }. Adds to SHOP_STRIPE; true if anything was new.
+function shopIdsApply(j) {
+  let added = false;
+  if (!j || typeof j !== 'object') return added;
+  for (const pid in j) {
+    if (!/^(skin|col)_[a-z0-9]+$/.test(pid) || !Array.isArray(j[pid])) continue;
+    j[pid].forEach(id => {
+      if (typeof id !== 'string' || !/^(price|prod)_[A-Za-z0-9]+$/.test(id)) return;
+      const have = SHOP_STRIPE[pid] || (SHOP_STRIPE[pid] = []);
+      if (have.indexOf(id) < 0) { have.push(id); added = true; }
+    });
+  }
+  return added;
+}
+function shopIdsLoad() {   // the last copy this device saw first, then the current one
+  try { shopIdsApply(JSON.parse(safeGet('fb_shop_ids') || 'null')); } catch (e) {}
+  try {
+    fetch(PACKS_API.replace(/api\/$/, '') + 'shop-ids.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => {
+      if (!j) return;
+      const added = shopIdsApply(j);
+      safeSet('fb_shop_ids', JSON.stringify(j));
+      if (added && shopStore.ci) { shopFromCustomer(shopStore.ci); if (skinsIsOpen()) skinsRender(); }   // purchases the store told us about before the list arrived
+    }).catch(() => {});
+  } catch (e) {}
+}
+// the costumes a product gives. Someone who bought it keeps it even while it isn't on sale (a premium set pulled again, or flags.json not loaded yet).
+function shopSkinsOf(pid) {
+  const p = shopProducts()[pid]; if (p) return p.skins;
+  const m = /^(skin|col)_([a-z0-9]+)$/.exec(pid); if (!m) return [];
+  if (m[1] === 'skin') return SKINS.some(k => k.id === m[2] && k.group && SKIN_GROUPS[k.group] && SKIN_GROUPS[k.group].how === 'shop') ? [m[2]] : [];
+  return SKIN_GROUPS[m[2]] && SKIN_GROUPS[m[2]].how === 'shop' ? shopColSkins(m[2]) : [];
+}
 function shopIdOf(storeId) {
-  if (shopProducts()[storeId]) return storeId;
+  if (shopSkinsOf(storeId).length) return storeId;
   for (const pid in SHOP_STRIPE) if (SHOP_STRIPE[pid].indexOf(storeId) >= 0) return pid;
   return null;
 }
@@ -1852,8 +1887,9 @@ function shopBoughtIds(ci) {
   return out;
 }
 function shopFromCustomer(ci) {
-  const bought = shopBoughtIds(ci), all = shopProducts(), ids = [];
-  bought.forEach(pid => { const p = all[pid]; if (p) p.skins.forEach(id => { if (ids.indexOf(id) < 0) ids.push(id); }); });
+  const bought = shopBoughtIds(ci), ids = [];
+  if (ci) shopStore.ci = ci;
+  bought.forEach(pid => shopSkinsOf(pid).forEach(id => { if (ids.indexOf(id) < 0) ids.push(id); }));
   // A full answer from the store account replaces the list on this device, so refunded or switched-away purchases go.
   // Anything else (offline, an error, no answer) changes nothing.
   // (the apps' SDK lists allPurchasedProductIdentifiers; the website's SDK only nonSubscriptionTransactions)
@@ -1863,7 +1899,7 @@ function shopFromCustomer(ci) {
   } else if (ids.length) shopGive(ids);
   return ids.length;
 }
-window.addEventListener('load', () => { if (SHOP_STORE) setTimeout(() => shopStart().catch(() => {}), 1200); });
+window.addEventListener('load', () => { if (SHOP_STORE) shopIdsLoad(); if (SHOP_STORE) setTimeout(() => shopStart().catch(() => {}), 1200); });
 // costumes bought (ids). Test mode keeps pretend purchases on this device only.
 function shopOwned() { try { const a = JSON.parse(safeGet(SHOP_TEST ? 'fb_shop_test' : 'fb_skins_bought') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function shopGive(ids) { const have = shopOwned(); ids.forEach(id => { if (have.indexOf(id) < 0) have.push(id); }); safeSet(SHOP_TEST ? 'fb_shop_test' : 'fb_skins_bought', JSON.stringify(have)); }
