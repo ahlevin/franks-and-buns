@@ -144,5 +144,16 @@
   "skin_businesscasualty": ["price_1UqmTn6LJdPzXq2bas55f03y", "prod_VsXYvniEZpsSK1"],
   "skin_buffering": ["price_1UqmU16LJdPzXq2b6wYGegmy", "prod_VsXZslOD2Ma0H9"],
   "skin_porcelainthrone": ["price_1UqmUF6LJdPzXq2b6cpLwz0a", "prod_VsXZfbh6ArtT5Q"],
-  "col_questionabledecisions": ["price_1UqmUS6LJdPzXq2b9J8Mj2YT", "prod_VsXZ8qMhD5Chkx"]
+  "col_questionabledecisions": ["price_1UqmUS6LJdPzXq2b9J8Mj2YT", "prod_VsXZ8qMhD5Chkx"],
+  "skin_straightafrank": ["price_1Uqmof6LJdPzXq2brNtOLSv9", "prod_VsXuM2turujl59"],
+  "skin_graddog": ["price_1Uqmpi6LJdPzXq2b1sq2ARm8", "prod_VsXvT5YyaCgGms"],
+  "skin_professorfrank": ["price_1Uqmpw6LJdPzXq2bShLLiCnZ", "prod_VsXvBTVsqPb2y5"],
+  "skin_bookworm": ["price_1Uqmq96LJdPzXq2bT2n4idqu", "prod_VsXwDZ2IJY3czI"],
+  "skin_sciencewhiz": ["price_1UqmqN6LJdPzXq2bFddx0Dic", "prod_VsXwX0vE6R9zhk"],
+  "col_academic": ["price_1Uqmqa6LJdPzXq2bQNzQVX2P", "prod_VsXwotlIVRod37"],
+  "skin_chefspecial": ["price_1Uqmqo6LJdPzXq2bZwY7ljnE", "prod_VsXw63E9IiR3jh"],
+  "skin_brewcrew": ["price_1Uqmr26LJdPzXq2bKUpUcy5l", "prod_VsXwyWjzLAO7kT"],
+  "skin_hardhat": ["price_1UqmrF6LJdPzXq2bsuA3AO7r", "prod_VsXxVrx9eL1szX"],
+  "skin_specialdelivery": ["price_1UqmrT6LJdPzXq2bOYyBc6Oz", "prod_VsXxdoPVRBy4ok"],
+  "col_sidehustles": ["price_1Uqmrh6LJdPzXq2bdI3ZvBSF", "prod_VsXxjxd9KKNt84"]
 }
