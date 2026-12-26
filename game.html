@@ -1631,7 +1631,8 @@ function skinUnlocked(s) {
 // Each Collection is sold as exactly the costumes listed here (never "every future Dog costume").
 // Prices: $0.99 per costume; $3.99 per Collection, $2.99 launch offer through Jan 15, 2027 (Pacific); all three $7.99.
 const SHOP_LAUNCH_END = Date.UTC(2027, 0, 16, 8);   // midnight at the end of Jan 15 in California
-const SHOP_COLS = Object.keys(SKIN_GROUPS).filter(g => SKIN_GROUPS[g].how === 'shop' && groupOpen(g));   // Collections on sale (dropped ones join on their date)
+// Collections on sale right now. Worked out each time it's needed: drop dates pass while the game is open, and premium sets open when flags.json arrives.
+function shopCols() { return Object.keys(SKIN_GROUPS).filter(g => SKIN_GROUPS[g].how === 'shop' && groupOpen(g)); }
 const SHOP_LAUNCH3 = ['holiday', 'dogs', 'cats'];   // the fixed "3 Launch Collections" bundle ($7.99): always exactly these three
 function shopNow() { const d = new URLSearchParams(location.search).get('shopdate'); return SHOP_TEST && d === 'after' ? SHOP_LAUNCH_END + 1 : Date.now(); }
 function shopLaunch() { return shopNow() < SHOP_LAUNCH_END; }
@@ -1642,7 +1643,7 @@ function shopProducts() {
   // in the apps the price comes from the store (the player's own currency); the crossed-out price only in dollars
   const real = (pid, usd) => SHOP_STORE && !VAULT ? (st[pid] ? packsEsc(st[pid].priceString || '') : '') : usd;   // store text: escaped before it goes into the page
   const usdStore = pid => !SHOP_STORE || (st[pid] && st[pid].currencyCode === 'USD');
-  SHOP_COLS.forEach(g => {
+  shopCols().forEach(g => {
     if (groupBuxOnly(g)) { shopColSkins(g).forEach(id => { out['skin_' + id] = { kind: 'skin', name: skinById(id).name, skins: [id], price: '', bux: true }; }); return; }   // no money price, no Collection deal
     shopColSkins(g).forEach(id => { out['skin_' + id] = { kind: 'skin', name: skinById(id).name, skins: [id], price: real('skin_' + id, skinById(id).price || '$0.99') }; });
     const cid = 'col_' + g, G = SKIN_GROUPS[g];
@@ -1658,7 +1659,9 @@ function shopProducts() {
 // --- the store, in the apps (RevenueCat). Product ids are the same in App Store Connect and Google Play. ---
 const shopStore = { started: null, products: {}, uid: null };
 // The website's products are Stripe prices (sold through RevenueCat's "web_shop" offering, one package per product
-// id below). The apps see website purchases under these Stripe ids, so they are listed here for every platform.
+// id below). The apps see website purchases under these Stripe ids, so every platform needs them.
+// NEW DROPS: add their ids to shop-ids.json, not here. The website and the apps (1.17 on) read that file, so website purchases
+// unlock in the apps without an app update. This list is the fallback for when the file can't be loaded.
 const SHOP_STRIPE = {
   // Premium (on sale only once listed in flags.json "shopopen"; created Nov 30, 2026)
   skin_sterlingsilver: ['price_1UhdD86LJdPzXq2brrwuh8AQ', 'prod_Vj5NZpEgbn3mXB'], skin_goldstandard: ['price_1UhdDU6LJdPzXq2b2bnM0N1R', 'prod_Vj5OfKjq9JO1if'],
@@ -1742,8 +1745,40 @@ const SHOP_STRIPE = {
   skin_buffering: ['price_1UqmU16LJdPzXq2b6wYGegmy', 'prod_VsXZslOD2Ma0H9'], skin_porcelainthrone: ['price_1UqmUF6LJdPzXq2b6cpLwz0a', 'prod_VsXZfbh6ArtT5Q'],
   col_questionabledecisions: ['price_1UqmUS6LJdPzXq2b9J8Mj2YT', 'prod_VsXZ8qMhD5Chkx']
 };
+// shop-ids.json on franksandbuns.com: { "skin_<id>" or "col_<group>": ["price_...", "prod_..."], ... }. Adds to SHOP_STRIPE; true if anything was new.
+function shopIdsApply(j) {
+  let added = false;
+  if (!j || typeof j !== 'object') return added;
+  for (const pid in j) {
+    if (!/^(skin|col)_[a-z0-9]+$/.test(pid) || !Array.isArray(j[pid])) continue;
+    j[pid].forEach(id => {
+      if (typeof id !== 'string' || !/^(price|prod)_[A-Za-z0-9]+$/.test(id)) return;
+      const have = SHOP_STRIPE[pid] || (SHOP_STRIPE[pid] = []);
+      if (have.indexOf(id) < 0) { have.push(id); added = true; }
+    });
+  }
+  return added;
+}
+function shopIdsLoad() {   // the last copy this device saw first, then the current one
+  try { shopIdsApply(JSON.parse(safeGet('fb_shop_ids') || 'null')); } catch (e) {}
+  try {
+    fetch(PACKS_API.replace(/api\/$/, '') + 'shop-ids.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => {
+      if (!j) return;
+      const added = shopIdsApply(j);
+      safeSet('fb_shop_ids', JSON.stringify(j));
+      if (added && shopStore.ci) { shopFromCustomer(shopStore.ci); if (skinsIsOpen()) skinsRender(); }   // purchases the store told us about before the list arrived
+    }).catch(() => {});
+  } catch (e) {}
+}
+// the costumes a product gives. Someone who bought it keeps it even while it isn't on sale (a premium set pulled again, or flags.json not loaded yet).
+function shopSkinsOf(pid) {
+  const p = shopProducts()[pid]; if (p) return p.skins;
+  const m = /^(skin|col)_([a-z0-9]+)$/.exec(pid); if (!m) return [];
+  if (m[1] === 'skin') return SKINS.some(k => k.id === m[2] && k.group && SKIN_GROUPS[k.group] && SKIN_GROUPS[k.group].how === 'shop') ? [m[2]] : [];
+  return SKIN_GROUPS[m[2]] && SKIN_GROUPS[m[2]].how === 'shop' ? shopColSkins(m[2]) : [];
+}
 function shopIdOf(storeId) {
-  if (shopProducts()[storeId]) return storeId;
+  if (shopSkinsOf(storeId).length) return storeId;
   for (const pid in SHOP_STRIPE) if (SHOP_STRIPE[pid].indexOf(storeId) >= 0) return pid;
   return null;
 }
@@ -1861,8 +1896,9 @@ function shopBoughtIds(ci) {
   return out;
 }
 function shopFromCustomer(ci) {
-  const bought = shopBoughtIds(ci), all = shopProducts(), ids = [];
-  bought.forEach(pid => { const p = all[pid]; if (p) p.skins.forEach(id => { if (ids.indexOf(id) < 0) ids.push(id); }); });
+  const bought = shopBoughtIds(ci), ids = [];
+  if (ci) shopStore.ci = ci;
+  bought.forEach(pid => shopSkinsOf(pid).forEach(id => { if (ids.indexOf(id) < 0) ids.push(id); }));
   // A full answer from the store account replaces the list on this device, so refunded or switched-away purchases go.
   // Anything else (offline, an error, no answer) changes nothing.
   // (the apps' SDK lists allPurchasedProductIdentifiers; the website's SDK only nonSubscriptionTransactions)
@@ -1872,7 +1908,7 @@ function shopFromCustomer(ci) {
   } else if (ids.length) shopGive(ids);
   return ids.length;
 }
-window.addEventListener('load', () => { if (SHOP_STORE) setTimeout(() => shopStart().catch(() => {}), 1200); });
+window.addEventListener('load', () => { if (SHOP_STORE) shopIdsLoad(); if (SHOP_STORE) setTimeout(() => shopStart().catch(() => {}), 1200); });
 // costumes bought (ids). Test mode keeps pretend purchases on this device only.
 function shopOwned() { try { const a = JSON.parse(safeGet(SHOP_TEST ? 'fb_shop_test' : 'fb_skins_bought') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function shopGive(ids) { const have = shopOwned(); ids.forEach(id => { if (have.indexOf(id) < 0) have.push(id); }); safeSet(SHOP_TEST ? 'fb_shop_test' : 'fb_skins_bought', JSON.stringify(have)); }
@@ -1987,7 +2023,7 @@ function fbSafeBottom() { const el = document.getElementById('fb-safe-probe'); r
 function fbFooterShown() { return APP_PHONE && state === STATE.MENU; }
 function fbRowCalc() {
   VIS_BOTTOM = H;
-  if (!APP_PHONE) { ROW_Y = H - 50; return; }
+  if (!APP_PHONE) { ROW_Y = state === STATE.GAMEOVER && WARN_TOP !== null ? Math.min(H - 50, WARN_TOP - 36 - 6) : H - 50; return; }   // tablets, website: on Game Over just above the warning, never on top of it
   const r = canvas.getBoundingClientRect(); if (!r.height) { ROW_Y = H - 50; return; }
   let bottom = Math.min(r.bottom, window.innerHeight - fbSafeBottom());
   VIS_BOTTOM = Math.min(H, (bottom - r.top) * (H / r.height));
@@ -5045,6 +5081,12 @@ function drawTapPill(label, cy) {
   ctx.fillStyle = '#FFD700'; ctx.fillText(label, W / 2, cy + 6);
   ctx.restore();
 }
+// Start screen spacing. Short phones (iPhone SE, small Androids) have less room between the title and TAP TO START, so the
+// challenge card moves up off TAP TO START, and the SKINS and GAME MODE buttons (with the hot dog) move up off the card.
+const MENU_PILLS_H = 60;   // SKINS (24) + gap (10) + GAME MODE (26)
+function menuTapY() { return Math.min(H*0.80-7, sideBtnY()-24); }
+function menuCardY() { return Math.min(H*0.58-20, menuTapY() - 18 - 6 - 64); }   // the card is 64 tall, the pill reaches 18 above its middle
+function menuLift() { return dailyCardShown() ? Math.max(0, H * 0.44 + 24 + MENU_PILLS_H + 4 - menuCardY()) : 0; }
 function drawMenu() {
   if (artReady('start')) {
     // cover the whole game (taller app phones can be taller than the 9:16 art): fill the width, or the height when that is larger
@@ -5059,12 +5101,13 @@ function drawMenu() {
   ctx.fillRect(0,0,W,H);
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
   ctx.fillStyle='#FFD700'; ctx.font='bold 38px Arial'; ctx.textAlign='center';
-  ctx.fillText('FRANKS',W/2,H*0.25); ctx.fillText('& BUNS',W/2,H*0.25+42);
-  if (SPORT) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 17px Arial'; ctx.fillText(SPORT.icon + '  ' + SPORT.name.toUpperCase() + ' EDITION  ' + SPORT.icon, W/2, H*0.25+70); }
+  const ty = H*0.25 - menuLift() * 0.6;
+  ctx.fillText('FRANKS',W/2,ty); ctx.fillText('& BUNS',W/2,ty+42);
+  if (SPORT) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 17px Arial'; ctx.fillText(SPORT.icon + '  ' + SPORT.name.toUpperCase() + ' EDITION  ' + SPORT.icon, W/2, ty+70); }
   drawMenuSkin();
   drawModePill();
   if (frameCount % 30 === 15) giftMaybe();
-  if (dailyCardShown()) { drawDailyCard(H*0.58-20); if (frameCount % 30 === 0) buxIntroMaybe(); }
+  if (dailyCardShown()) { drawDailyCard(menuCardY()); if (frameCount % 30 === 0) buxIntroMaybe(); }
   else {
     ctx.fillStyle='#ddd'; ctx.font='16px Arial';
     ctx.fillText('TAP to boost your ' + (SPORT ? SPORT.ballWord : 'frank') + ' up',W/2,H*0.58);
@@ -5072,7 +5115,7 @@ function drawMenu() {
     ctx.fillText((SPORT ? 'Drop it in the ' + SPORT.targets + ' to score!' : 'Land in buns to score!'),W/2,H*0.58+48);
   }
   ctx.restore();
-  drawTapPill('TAP TO START', Math.min(H*0.80-7, sideBtnY()-24));
+  drawTapPill('TAP TO START', menuTapY());
   const r = scoresBtnRect();
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
   ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 2; rrect(r.x, r.y, r.w, r.h, r.h / 2); ctx.stroke();
@@ -5287,9 +5330,9 @@ function drawNewTag(r) {   // a red NEW tag on a SKINS button's corner for a wee
   ctx.fillStyle = '#E0282E'; rrect(tx, ty, tw, 14, 7); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = 'bold 9px Arial'; ctx.textAlign = 'center'; ctx.fillText('NEW', tx + tw / 2, ty + 10.5);
 }
-function skinsBtnRect() { const w = SKINS_ALL ? 112 : 176, h = 24; return { x: W / 2 - w / 2, y: H * 0.44 + 24, w: w, h: h }; }
+function skinsBtnRect() { const w = SKINS_ALL ? 112 : 176, h = 24; return { x: W / 2 - w / 2, y: H * 0.44 + 24 - menuLift(), w: w, h: h }; }
 function drawMenuSkin() {
-  const s = curSkin(), cy = H * 0.44, flap = Math.floor(frameCount / 18) % 2 === 1;
+  const s = curSkin(), cy = H * 0.44 - menuLift(), flap = Math.floor(frameCount / 18) % 2 === 1;
   ctx.save(); ctx.translate(W / 2, cy + Math.sin(frameCount * 0.05) * 3); ctx.scale(1.25, 1.25);
   if (SPORT) ctx.rotate(frameCount * 0.03);
   if (!drawSkinPart(s, 'fly', flap, 0, 0)) {
@@ -5849,7 +5892,6 @@ function drawGameOver() {
   drawGcButton();
   const quips=SPORT ? SPORT.quips
     : ['"You\'re on a roll!"','"No bun intended."','"That was a frank failure."','"Ketchup to the competition!"','"Mustard up more courage!"','"Relish the attempt!"'];
-  ctx.fillStyle='#888'; ctx.font='italic 13px Arial'; ctx.fillText(quips[Math.floor(score/7)%quips.length],W/2,H*0.92);
   // Addiction warning: word-wrapped to the canvas width, box sized to the text,
   // anchored to the bottom so it stays centered and on-screen on any phone.
   const warnMsg='⚠️ Warning: This game may be difficult to stop playing for some users. Take regular breaks and stop if it affects your health or responsibilities.';
@@ -5867,6 +5909,8 @@ function drawGameOver() {
   const warnBoxH=warnLines.length*warnLH+warnPad*2;
   const warnBoxY=(APP_PHONE && VIS_BOTTOM !== null ? Math.min(H, VIS_BOTTOM) : H)-warnBoxH-6;
   WARN_TOP=warnBoxY;
+  ctx.fillStyle='#888'; ctx.font='italic 13px Arial'; ctx.fillText(quips[Math.floor(score/7)%quips.length],W/2,Math.min(H*0.92, warnBoxY-8));   // above the warning, never behind it
+  ctx.font='bold 10px Arial';   // back to the warning's font
   ctx.fillStyle='rgba(0,0,0,0.5)';
   ctx.fillRect(8, warnBoxY, W-16, warnBoxH);
   ctx.fillStyle='#FFD700';
