@@ -155,5 +155,17 @@
   "skin_brewcrew": ["price_1Uqmr26LJdPzXq2bKUpUcy5l", "prod_VsXwyWjzLAO7kT"],
   "skin_hardhat": ["price_1UqmrF6LJdPzXq2bsuA3AO7r", "prod_VsXxVrx9eL1szX"],
   "skin_specialdelivery": ["price_1UqmrT6LJdPzXq2bOYyBc6Oz", "prod_VsXxdoPVRBy4ok"],
-  "col_sidehustles": ["price_1Uqmrh6LJdPzXq2bdI3ZvBSF", "prod_VsXxjxd9KKNt84"]
+  "col_sidehustles": ["price_1Uqmrh6LJdPzXq2bdI3ZvBSF", "prod_VsXxjxd9KKNt84"],
+  "skin_rat": ["price_1UsVOE6LJdPzXq2bZp4B8POt", "prod_VuK2MNGVuIIqr0"],
+  "skin_pigeon": ["price_1UsVOf6LJdPzXq2bQIpRpLkl", "prod_VuK2ZPhKWyjeZu"],
+  "skin_possummode": ["price_1UsVOy6LJdPzXq2b5zjYjq7k", "prod_VuK3WUZWs78P7h"],
+  "skin_raccoon": ["price_1UsVP76LJdPzXq2by1ToWSGg", "prod_VuK3ZX2tt4aNge"],
+  "skin_skunk": ["price_1UsVPF6LJdPzXq2bpF2V5Bu2", "prod_VuK3DXlELJYxkN"],
+  "col_trashpack": ["price_1UsVPO6LJdPzXq2bbdZebOde", "prod_VuK34Cb9ztxeLa"],
+  "skin_armoredknight": ["price_1UsVPW6LJdPzXq2bPHVnKgeX", "prod_VuK3LMO5B0GRXt"],
+  "skin_frankexe": ["price_1UsVPf6LJdPzXq2bR2jXTGGs", "prod_VuK3gYYN2HCMyJ"],
+  "skin_lightningfighter": ["price_1UsVPo6LJdPzXq2bZvKqpuaE", "prod_VuK3tfupa01lgM"],
+  "skin_ninja": ["price_1UsVPw6LJdPzXq2bbXJfuGLQ", "prod_VuK4cyspT80ySt"],
+  "skin_shadowwizard": ["price_1UsVQ56LJdPzXq2bcRJV2m3j", "prod_VuK4bQLeH9MRSu"],
+  "col_finalbossfranks": ["price_1UsVQD6LJdPzXq2bbQ6PpirD", "prod_VuK4pUDhDWbWK2"]
 }
